@@ -1,0 +1,186 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  container-build:
+    name: Deployment image build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create non-production compose validation settings
+        run: |
+          cat > .env <<'ENV'
+          SECRET_KEY=ci-validation-only-secret-not-for-deployment
+          DEBUG=False
+          ALLOWED_HOSTS=localhost
+          TRUST_PROXY_SSL=True
+          SECURE_SSL_REDIRECT=True
+          SECURE_HSTS_SECONDS=0
+          SECURE_HSTS_INCLUDE_SUBDOMAINS=False
+          SECURE_HSTS_PRELOAD=False
+          POSTGRES_DB=worksphere_ci
+          POSTGRES_USER=worksphere_ci
+          POSTGRES_PASSWORD=worksphere_ci_only
+          FRONTEND_BASE_URL=https://localhost
+          DEFAULT_FROM_EMAIL=ci@example.invalid
+          EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+          EMAIL_HOST=smtp.example.invalid
+          EMAIL_PORT=587
+          EMAIL_HOST_USER=ci@example.invalid
+          EMAIL_HOST_PASSWORD=ci-only-placeholder
+          EMAIL_USE_TLS=True
+          PUBLIC_BIND_ADDRESS=127.0.0.1
+          PUBLIC_PORT=8080
+          ENV
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build deployment images
+        run: docker compose build backend notification-worker web
+      - name: Validate Nginx config
+        run: docker compose run --rm --no-deps web nginx -t
+
+  backend:
+    name: Django checks and tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: worksphere_ci
+          POSTGRES_USER: worksphere_ci
+          POSTGRES_PASSWORD: worksphere_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U worksphere_ci -d worksphere_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      SECRET_KEY: ci-only-secret-do-not-use-outside-tests
+      DEBUG: "False"
+      TRUST_PROXY_SSL: "True"
+      SECURE_SSL_REDIRECT: "False"
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      DB_NAME: worksphere_ci
+      DB_USER: worksphere_ci
+      DB_PASSWORD: worksphere_ci
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGPASSWORD: worksphere_ci
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+      REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        working-directory: backend
+        run: python -m pip install -r requirements.txt
+      - name: Django system checks
+        working-directory: backend
+        run: python manage.py check
+      - name: Check migration drift
+        working-directory: backend
+        run: python manage.py makemigrations --check --dry-run
+      - name: Apply migrations
+        working-directory: backend
+        run: python manage.py migrate --noinput
+      - name: Verify PostgreSQL backup and restore
+        run: |
+          set -euo pipefail
+          backup_file="${RUNNER_TEMP}/worksphere-ci.dump"
+          pg_dump --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_ci \
+            --format=custom --no-owner --no-acl --file="$backup_file"
+          createdb --host=127.0.0.1 --username=worksphere_ci worksphere_restore_ci
+          pg_restore --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_restore_ci \
+            --no-owner --no-acl --exit-on-error --single-transaction "$backup_file"
+          source_migrations=$(psql --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_ci \
+            --tuples-only --no-align --command='SELECT COUNT(*) FROM django_migrations')
+          restored_migrations=$(psql --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_restore_ci \
+            --tuples-only --no-align --command='SELECT COUNT(*) FROM django_migrations')
+          test "$source_migrations" = "$restored_migrations"
+          test "$restored_migrations" -gt 0
+          echo "Restored $restored_migrations migration records into an isolated database."
+      - name: Run backend tests
+        working-directory: backend
+        run: python manage.py test
+
+  frontend:
+    name: React tests and production build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+          package-manager-cache: false
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+  desktop:
+    name: Desktop client tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: desktop/requirements.txt
+      - name: Install desktop dependencies
+        run: python -m pip install -r desktop/requirements.txt
+      - name: Run desktop tests
+        run: python -m unittest discover -s desktop/tests -v
