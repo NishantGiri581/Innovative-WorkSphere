@@ -118,19 +118,24 @@ jobs:
       - name: Verify PostgreSQL backup and restore
         run: |
           set -euo pipefail
-          backup_file="${RUNNER_TEMP}/worksphere-ci.dump"
-          pg_dump --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_ci \
-            --format=custom --no-owner --no-acl --file="$backup_file"
-          createdb --host=127.0.0.1 --username=worksphere_ci worksphere_restore_ci
-          pg_restore --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_restore_ci \
-            --no-owner --no-acl --exit-on-error --single-transaction "$backup_file"
-          source_migrations=$(psql --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_ci \
-            --tuples-only --no-align --command='SELECT COUNT(*) FROM django_migrations')
-          restored_migrations=$(psql --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_restore_ci \
-            --tuples-only --no-align --command='SELECT COUNT(*) FROM django_migrations')
-          test "$source_migrations" = "$restored_migrations"
-          test "$restored_migrations" -gt 0
-          echo "Restored $restored_migrations migration records into an isolated database."
+          docker run --rm --network host \
+            --volume "${RUNNER_TEMP}:/backup" \
+            --env PGPASSWORD="$PGPASSWORD" \
+            postgres:16-alpine sh -ceu '
+              backup_file=/backup/worksphere-ci.dump
+              pg_dump --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_ci \
+                --format=custom --no-owner --no-acl --file="$backup_file"
+              createdb --host=127.0.0.1 --username=worksphere_ci worksphere_restore_ci
+              pg_restore --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_restore_ci \
+                --no-owner --no-acl --exit-on-error --single-transaction "$backup_file"
+              source_migrations=$(psql --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_ci \
+                --tuples-only --no-align --command="SELECT COUNT(*) FROM django_migrations")
+              restored_migrations=$(psql --host=127.0.0.1 --username=worksphere_ci --dbname=worksphere_restore_ci \
+                --tuples-only --no-align --command="SELECT COUNT(*) FROM django_migrations")
+              test "$source_migrations" = "$restored_migrations"
+              test "$restored_migrations" -gt 0
+              echo "Restored $restored_migrations migration records into an isolated database."
+            '
       - name: Run backend tests
         working-directory: backend
         run: python manage.py test
