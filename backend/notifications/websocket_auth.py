@@ -13,19 +13,12 @@ def get_active_user(user_id):
 
 
 class WebSocketJWTAuthMiddleware:
-    """Authenticate WebSockets from a dedicated Sec-WebSocket-Protocol value."""
-
-    token_prefix = "worksphere.jwt."
-
+    """Authenticate browser WebSockets using the HttpOnly access cookie."""
     def __init__(self, inner):
         self.inner = inner
 
     async def __call__(self, scope, receive, send):
-        token = next(
-            (protocol[len(self.token_prefix):] for protocol in scope.get("subprotocols", [])
-             if protocol.startswith(self.token_prefix)),
-            None,
-        )
+        token = None
         cookie_header = next((value for key, value in scope.get("headers", []) if key.lower() == b"cookie"), b"")
         if cookie_header:
             cookies = SimpleCookie()

@@ -39,9 +39,10 @@ The custom User includes `is_email_verified`. New self-registration accounts rem
 - TaskTransition records actor, from/to status, comment, optional submission, and timestamp. Model saves/deletes reject edits to existing transition rows.
 - Transitions run inside `transaction.atomic()` with `select_for_update()` on the task row.
 
-## Implemented desktop entities
-- `work_sessions.0001_initial` implements tenant-owned Device and WorkSession records. Device installation IDs are unique per organization; active sessions are unique per organization and employee. Indexes support employee device listing and active-session reads.
-- `work_sessions.0002_activityevent` implements ActivityEvent with organization, employee, device, and originating work session references. `(device, client_event_id)` is unique for idempotent retries; an organization/employee/time index supports scoped summaries. Records hold executable/bundle IDs and durations, not window titles.
+## Retired desktop schema
+- The `work_sessions` migration history is retained so upgrades can remove its old tables safely.
+- `work_sessions.0003_remove_activityevent_activity_org_emp_time_idx_and_more` drops the retired activity-event table.
+- `work_sessions.0004_remove_device_device_org_employee_idx_and_more` drops the retired Device and WorkSession tables.
 - Attendance and audit rows remain planned.
 - `notifications.0001_initial` implements tenant-owned, recipient-scoped notifications with idempotent event keys, read timestamps, and an inbox index.
 - `notifications.0002_alter_notification_kind` adds the task-progress notification kind; no table or column was added.
@@ -53,4 +54,4 @@ Add composite indexes beginning with organization and common filter fields (for 
 
 ## Migration state
 
-Migrations exist for accounts, organizations, people, tasks, work_sessions, and notifications. The full local backend suite applies them to its isolated test database and migration drift checks pass. GitHub-hosted CI has not run; no production database is connected.
+Migrations exist for accounts, organizations, people, tasks, the retired work_sessions schema, and notifications. The full local backend suite applies them to its isolated test database and migration drift checks pass. No production database is connected.

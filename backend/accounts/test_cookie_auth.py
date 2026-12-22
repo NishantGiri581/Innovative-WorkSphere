@@ -90,7 +90,7 @@ class CookieAuthenticationTests(APITestCase):
         self.assertNotIn("refresh", refreshed.data)
         self.assertNotEqual(self.client.cookies["worksphere_refresh"].value, initial_refresh)
 
-    def test_logout_clears_cookie_tokens_and_desktop_endpoint_still_returns_bearer_tokens(self):
+    def test_logout_clears_cookie_tokens_and_legacy_bearer_routes_are_removed(self):
         self.assertEqual(self.login().status_code, status.HTTP_200_OK)
         old_refresh = self.client.cookies["worksphere_refresh"].value
         csrf = self.client.get(reverse("csrf-token")).data["csrfToken"]
@@ -101,15 +101,12 @@ class CookieAuthenticationTests(APITestCase):
         self.client.credentials(HTTP_X_CSRFTOKEN=csrf)
         replayed = self.client.post(reverse("token_refresh"), {}, format="json")
         cache.clear()
-        desktop_login = self.client.post(
-            reverse("desktop_token_obtain_pair"),
-            {"email": self.user.email, "password": "Secure-passphrase-382!"},
-            format="json",
-        )
+        desktop_login = self.client.post("/api/v1/auth/token/desktop/", format="json")
+        desktop_refresh = self.client.post("/api/v1/auth/token/refresh/desktop/", format="json")
 
         self.assertEqual(logged_out.status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(self.client.cookies["worksphere_access"].value, "")
         self.assertEqual(replayed.status_code, status.HTTP_401_UNAUTHORIZED)
-        self.assertIn("access", desktop_login.data)
-        self.assertIn("refresh", desktop_login.data)
+        self.assertEqual(desktop_login.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(desktop_refresh.status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(old_refresh)

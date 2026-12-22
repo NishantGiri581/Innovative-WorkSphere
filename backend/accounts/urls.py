@@ -2,8 +2,6 @@ from django.urls import path
 from accounts.views import (
     CookieTokenRefreshView,
     CsrfTokenView,
-    DesktopLoginView,
-    DesktopTokenRefreshView,
     EmailVerificationView,
     LoginView,
     LogoutView,
@@ -22,8 +20,6 @@ urlpatterns = [
     path("csrf/", CsrfTokenView.as_view(), name="csrf-token"),
     path("session/", SessionView.as_view(), name="session-check"),
     path("token/", LoginView.as_view(), name="token_obtain_pair"),
-    path("token/desktop/", DesktopLoginView.as_view(), name="desktop_token_obtain_pair"),
     path("token/refresh/", CookieTokenRefreshView.as_view(), name="token_refresh"),
-    path("token/refresh/desktop/", DesktopTokenRefreshView.as_view(), name="desktop_token_refresh"),
     path("logout/", LogoutView.as_view(), name="logout"),
 ]

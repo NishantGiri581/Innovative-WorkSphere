@@ -30,7 +30,7 @@ Phase 1 is the next incomplete milestone. Begin with a Django backend, custom us
 ## Risks and open engineering work
 
 - Tenant isolation must be enforced in server-side querysets and tests.
-- Production identity, email, database hosting, monitoring consent/policy, and deployment targets are not configured.
+- Production identity, email, database hosting, and deployment targets are not configured. Employee device monitoring and desktop clients are out of scope; both roles use the browser.
 - No production environment or external integrations are available for verification.
 - The existing GitHub connection has a callback configuration problem; local CI files can be prepared, but remote status/push cannot be verified until the connection works.
 

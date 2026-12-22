@@ -8,7 +8,6 @@ from rest_framework.test import APITestCase
 from organizations.models import OrganizationMembership
 from people.models import Employee, Team, TeamMembership
 from tasks.models import Task
-from work_sessions.models import ActivityEvent, Device, WorkSession
 
 
 class ManagerAnalyticsApiTests(APITestCase):
@@ -51,23 +50,6 @@ class ManagerAnalyticsApiTests(APITestCase):
         Task.objects.create(
             organization_id=self.organization_id, title="Private task", assigned_to=self.outsider, created_by=self.manager_user
         )
-        device = Device.objects.create(
-            organization_id=self.organization_id, employee=self.employee, installation_id="deab89b1-53f8-4c87-bf94-b994e1c202ce",
-            name="Test device", platform=Device.Platform.LINUX,
-        )
-        now = timezone.now().replace(microsecond=0)
-        session = WorkSession.objects.create(
-            organization_id=self.organization_id, employee=self.employee, device=device,
-            ended_at=now - timedelta(minutes=10),
-        )
-        session.started_at = now - timedelta(minutes=20)
-        session.save(update_fields=["started_at"])
-        ActivityEvent.objects.create(
-            organization_id=self.organization_id, employee=self.employee, device=device, work_session=session,
-            client_event_id="85a41bd2-66bd-4e9c-9112-58b0e2a44d49", event_type=ActivityEvent.EventType.APP_USAGE,
-            application_id="code", category=ActivityEvent.Category.DEVELOPMENT, duration_seconds=120,
-            occurred_at=timezone.now() - timedelta(minutes=15),
-        )
         self.assertEqual(included.status, Task.Status.ASSIGNED)
 
         response = self.client.get(f"/api/v1/organizations/{self.organization_id}/analytics/summary/")
@@ -75,8 +57,8 @@ class ManagerAnalyticsApiTests(APITestCase):
         self.assertEqual(response.status_code, 200, getattr(response, "data", None))
         self.assertEqual(response.data["people_count"], 1)
         self.assertEqual(response.data["task_counts"]["ASSIGNED"], 1)
-        self.assertEqual(response.data["completed_session_seconds"], 600)
-        self.assertEqual(response.data["application_seconds"], 120)
+        self.assertFalse({"active_sessions", "completed_session_seconds"} & response.data.keys())
+        self.assertFalse({"application_seconds", "idle_seconds", "application_categories"} & response.data.keys())
 
     def test_employee_summary_is_limited_to_their_own_records(self):
         self.client.force_authenticate(self.employee_user)

@@ -7,6 +7,8 @@ from django.utils.http import urlsafe_base64_encode
 from urllib.parse import parse_qs, urlparse
 from rest_framework import status
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from organizations.models import Organization, OrganizationMembership
 
@@ -200,11 +202,7 @@ class AuthenticationApiTests(APITestCase):
             email="reset@example.com",
             password="Old-passphrase-383!",
         )
-        pair = self.client.post(
-            reverse("desktop_token_obtain_pair"),
-            {"email": user.email, "password": "Old-passphrase-383!"},
-            format="json",
-        )
+        refresh = str(RefreshToken.for_user(user))
         self.client.post(
             reverse("password_reset_request"),
             {"email": user.email},
@@ -223,15 +221,15 @@ class AuthenticationApiTests(APITestCase):
             format="json",
         )
         old_password_login = self.client.post(
-            reverse("desktop_token_obtain_pair"),
+            reverse("token_obtain_pair"),
             {"email": user.email, "password": "Old-passphrase-383!"},
             format="json",
         )
-        old_refresh = self.client.post(
-            reverse("desktop_token_refresh"),
-            {"refresh": pair.data["refresh"]},
-            format="json",
-        )
+        try:
+            RefreshToken(refresh).check_blacklist()
+            refresh_revoked = False
+        except TokenError:
+            refresh_revoked = True
         replayed_reset = self.client.post(
             reverse("password_reset_confirm"),
             {
@@ -244,7 +242,7 @@ class AuthenticationApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(old_password_login.status_code, status.HTTP_401_UNAUTHORIZED)
-        self.assertEqual(old_refresh.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertTrue(refresh_revoked)
         self.assertEqual(replayed_reset.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_unknown_email_password_reset_request_returns_same_success_response(self):
@@ -309,47 +307,6 @@ class AuthenticationApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_user_can_obtain_jwt_tokens_with_email_and_password(self):
-        get_user_model().objects.create_user(
-            email="person@example.com",
-            password="Secure-passphrase-382!",
-        )
-
-        response = self.client.post(
-            reverse("desktop_token_obtain_pair"),
-            {"email": "person@example.com", "password": "Secure-passphrase-382!"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn("access", response.data)
-        self.assertIn("refresh", response.data)
-
-    def test_refresh_rotates_and_blacklists_the_previous_refresh_token(self):
-        user = get_user_model().objects.create_user(
-            email="person@example.com",
-            password="Secure-passphrase-382!",
-        )
-        pair = self.client.post(
-            reverse("desktop_token_obtain_pair"),
-            {"email": user.email, "password": "Secure-passphrase-382!"},
-            format="json",
-        )
-        rotated = self.client.post(
-            reverse("desktop_token_refresh"),
-            {"refresh": pair.data["refresh"]},
-            format="json",
-        )
-        replayed = self.client.post(
-            reverse("desktop_token_refresh"),
-            {"refresh": pair.data["refresh"]},
-            format="json",
-        )
-
-        self.assertEqual(rotated.status_code, status.HTTP_200_OK)
-        self.assertNotEqual(rotated.data["refresh"], pair.data["refresh"])
-        self.assertEqual(replayed.status_code, status.HTTP_401_UNAUTHORIZED)
-
     def test_deactivated_user_cannot_obtain_jwt_tokens(self):
         get_user_model().objects.create_user(
             email="disabled@example.com",
@@ -358,7 +315,7 @@ class AuthenticationApiTests(APITestCase):
         )
 
         response = self.client.post(
-            reverse("desktop_token_obtain_pair"),
+            reverse("token_obtain_pair"),
             {"email": "disabled@example.com", "password": "Secure-passphrase-382!"},
             format="json",
         )
@@ -370,26 +327,22 @@ class AuthenticationApiTests(APITestCase):
             email="person@example.com",
             password="Secure-passphrase-382!",
         )
-        pair = self.client.post(
-            reverse("desktop_token_obtain_pair"),
-            {"email": user.email, "password": "Secure-passphrase-382!"},
-            format="json",
-        )
+        refresh = str(RefreshToken.for_user(user))
         self.client.force_authenticate(user)
 
         response = self.client.post(
             reverse("logout"),
-            {"refresh": pair.data["refresh"]},
+            {"refresh": refresh},
             format="json",
         )
-        replayed = self.client.post(
-            reverse("desktop_token_refresh"),
-            {"refresh": pair.data["refresh"]},
-            format="json",
-        )
+        try:
+            RefreshToken(refresh).check_blacklist()
+            refresh_revoked = False
+        except TokenError:
+            refresh_revoked = True
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        self.assertEqual(replayed.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertTrue(refresh_revoked)
 
     def test_user_cannot_blacklist_another_users_refresh_token(self):
         owner = get_user_model().objects.create_user(
@@ -400,27 +353,22 @@ class AuthenticationApiTests(APITestCase):
             email="other@example.com",
             password="Another-passphrase-384!",
         )
-        other_client = self.client.__class__()
-        pair = other_client.post(
-            reverse("desktop_token_obtain_pair"),
-            {"email": other.email, "password": "Another-passphrase-384!"},
-            format="json",
-        )
+        refresh = str(RefreshToken.for_user(other))
         self.client.force_authenticate(owner)
 
         response = self.client.post(
             reverse("logout"),
-            {"refresh": pair.data["refresh"]},
+            {"refresh": refresh},
             format="json",
         )
-        still_valid = other_client.post(
-            reverse("desktop_token_refresh"),
-            {"refresh": pair.data["refresh"]},
-            format="json",
-        )
+        try:
+            RefreshToken(refresh).check_blacklist()
+            still_valid = True
+        except TokenError:
+            still_valid = False
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(still_valid.status_code, status.HTTP_200_OK)
+        self.assertTrue(still_valid)
 
 
 class OrganizationMembershipApiTests(APITestCase):
@@ -570,7 +518,7 @@ class AuthenticationThrottleTests(APITestCase):
     def test_login_is_rate_limited(self):
         payload = {"email": self.user.email, "password": "Secure-passphrase-382!"}
         responses = [
-            self.client.post(reverse("desktop_token_obtain_pair"), payload, format="json")
+            self.client.post(reverse("token_obtain_pair"), payload, format="json")
             for _ in range(6)
         ]
 

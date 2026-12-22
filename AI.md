@@ -2,17 +2,16 @@
 
 ## Objective
 
-Build a secure, multi-tenant employee management and workforce productivity system. Employee monitoring must be visible and policy-controlled; no keystroke capture, covert screenshots, or automatic task approval is allowed. Task completion requires an authorised manager's approval.
+Build a secure, multi-tenant employee management and task workflow system. Managers track work through assigned tasks, progress, evidence, and review. Do not monitor employee devices or collect app usage, window titles, idle time, keystrokes, screenshots, or clipboard data. Task completion requires an authorised manager's approval.
 
 ## Current architecture
 
-The target is a modular monolith: Django REST API, React/Vite web app, PostgreSQL, Redis-backed Django Channels, a database notification outbox worker, and a separately packaged cross-platform desktop agent. Start with a deployable Django backend and keep modules independently testable. Do not add services before a use case needs them.
+The target is a browser-only modular monolith: Django REST API, React/Vite web app, PostgreSQL, Redis-backed Django Channels, and a database notification outbox worker. Managers and employees use the browser. Do not add a desktop client or device-monitoring services.
 
 ## Current stack decision
 
 - Backend: Python, Django, Django REST Framework, PostgreSQL.
 - Web: React and Vite. The current client uses plain CSS, Fetch, and the History-free workspace navigation; build and API base URL are configured through Vite.
-- Desktop: Python and PySide6, introduced in its own milestone.
 - CI: GitHub Actions runs Django checks/tests and frontend tests/production build. Production deployment must be gated by explicit approval.
 - Development database: SQLite may be used for local tests; PostgreSQL is the CI and production target.
 
@@ -27,25 +26,22 @@ The target is a modular monolith: Django REST API, React/Vite web app, PostgreSQ
 - Phase 2 includes email-verified account signup, role-controlled organization membership add/update, employee profile CRUD, department/team management, manager-scoped directory access, employee status and membership transitions, CSV import, search, status/department filters, and pagination.
 - Phase 3 task backend: assigned employee accept/start/submit flow, evidence submissions, manager approval/rejection and resubmission, append-only status history, tenant/team access scope, and self-approval protection.
 - Phase 4 web client: real JWT sign-in/refresh/logout, organization onboarding/switching, role-scoped people/tasks/approvals views, live counts, task assignment/submission/review, and membership/profile creation. Loading, error, and empty states are present.
-- Phase 5 desktop foundation: visible PySide6 sign-in and organization workspace, in-memory JWT auth with refresh/logout, automatic idempotent device registration, explicit work-session start/stop, and a permission/status explanation. No activity monitoring is performed in Phase 5.
-- Phase 5 backend: tenant and employee scoped device and work-session APIs with an initial migration, registration ownership checks, and one-active-session constraints.
-- Phase 6 desktop sync implementation: employee opt-in app executable/bundle IDs and idle-duration sampling during active sessions; Windows/macOS/X11 adapters with graceful unsupported states; OS credential-store keyed authenticated-encrypted queue; exponential retries; and an idempotent device/session-scoped batch API. Window titles, paths, input, messages, screenshots, and clipboard are excluded.
+- Desktop client and its backend device/work-session features have been removed at the user's direction. Browser is the only user client; do not restore desktop bearer APIs or device/session tables.
 - Phase 7: manager/team-scoped 7/30/90-day analytics API and Reports view with daily task trends; persisted assignment/progress/submission/review notifications; a transactional delivery outbox and retrying worker; authenticated inbox/read APIs; JWT-authenticated Channels delivery; and polling fallback.
 - Manager dashboard groups employees' work, shows counts/states/due dates and submitted evidence for review, and supports task assignment with a deadline. Employee dashboard shows personal task progress, assigned work, evidence submission, and review outcomes.
 - CI includes frontend/backend tests, PostgreSQL/Redis services, and is configured to validate Compose and build deployment images. Remote GitHub execution remains blocked by the connector OAuth callback error and invalid local CLI auth.
 
 ## Pending modules
 
-1. Verify native Windows/macOS/X11/Wayland activity collection for Phase 6.
-2. Select a production host/domain and trusted TLS proxy, configure deployment secrets, then validate the Compose stack on that target.
-3. Add release controls, observability, security review, load testing, and backup/restore verification before production acceptance.
+1. Select a production host/domain and trusted TLS proxy, configure deployment secrets, then validate the Compose stack on that target.
+2. Add release controls, observability, security review, load testing, and backup/restore verification before production acceptance.
 
 ## Business and security rules
 
 - Tenant-owned data is always queried through the authenticated user's organisation membership.
 - User-supplied organisation IDs are never trusted without membership checks.
 - Task submitters cannot approve their own tasks; final approval is manager-authorised.
-- Telemetry must be visible and limited to approved work metadata. No keylogging, covert screenshots, or private message contents.
+- Employee device activity telemetry is out of scope. No app usage, idle time, keylogging, screenshots, clipboard, or private message contents.
 - Secrets and local databases are excluded from version control.
 - Migrations are required for schema changes; no production table edits by hand.
 
@@ -95,7 +91,7 @@ The target is a modular monolith: Django REST API, React/Vite web app, PostgreSQ
 - TDD evidence: backend and desktop client tests were run while endpoints/client modules were absent and failed as expected; then the six backend tests and nine desktop tests passed.
 - Local desktop tests use Qt's offscreen platform. Native GUI behavior on Windows/Linux and GitHub-hosted CI are still unverified here.
 
-### 2026-12-22 — Phase 6 activity sync implementation
+### 2026-12-22 — Phase 6 activity sync implementation (retired 2026-12-22)
 
 - Added `ActivityEvent` and `work_sessions.0002_activityevent`. Batch ingestion is scoped to the authenticated employee, device, and linked work session. Retries are idempotent; unknown data such as window titles and employee IDs is rejected; timestamps are bounded; revoked devices cannot sync or re-register themselves.
 - Added once-per-minute opt-in sampling of executable/bundle IDs and idle duration while a session is active. Windows/macOS adapters use OS APIs; Linux uses X11 tools and reports Wayland as unavailable. The app does not request window titles or inspect input content.
@@ -134,7 +130,7 @@ The target is a modular monolith: Django REST API, React/Vite web app, PostgreSQ
 
 ## Next step
 
-Phase 7 reports now support 7/30/90-day ranges and daily task creation trends; notifications use a transactional outbox and retrying background worker. Remaining work is native Phase 6 platform verification and selecting a production host/domain, trusted TLS proxy, and secrets before deployment. Docker is unavailable locally, so the new worker container has not been built or run here.
+Phase 7 reports support 7/30/90-day ranges and daily task creation trends; notifications use a transactional outbox and retrying background worker. Desktop activity monitoring has since been removed. Remaining deployment work is selecting a production host/domain and configuring a trusted TLS proxy and secrets. Docker is unavailable locally, so the worker container has not been built or run here.
 
 ### 2026-12-22 — Phase 8 portable deployment package
 
@@ -168,10 +164,23 @@ Phase 7 reports now support 7/30/90-day ranges and daily task creation trends; n
 - Native capture remains unverified because this execution session has zero active displays even after the user approved one sample; the active work session was stopped and no event was stored. Windows, X11, and Wayland need matching native runtimes; remote CI access is still unavailable.
 - No application code or database schema changed. Pre-checkpoint: `/private/tmp/Innovative-WorkSphere-phase6-macos-verification-prechange.tar.gz`.
 
+### 2026-12-22 — Removed desktop activity monitoring
+
+- Removed foreground-application and idle-time sampling from the desktop client, along with its opt-in controls, activity history, encrypted local queue, and related Python dependencies.
+- Removed activity-event upload/read APIs and backend model/services, app/idle analytics, and the Reports activity section. Kept explicit work-session start/stop, device registration, task tracking, and manager review.
+- Added migration `work_sessions.0003_remove_activityevent_activity_org_emp_time_idx_and_more`, which drops the activity-event table when applied. No production host is configured.
+
+### 2026-12-22 — Removed desktop client and work sessions
+
+- Removed the PySide6 desktop client, its CI job, and the desktop-only bearer login/refresh endpoints. Browser cookie authentication remains the only user authentication flow.
+- Removed device-registration and work-session APIs, models, and report metrics. The task dashboards and task-only analytics remain the manager/employee work tracking system.
+- Added migration `work_sessions.0004_remove_device_device_org_employee_idx_and_more`, which drops the retired Device and WorkSession tables. No production database is connected.
+- Verification: Django check and migration-drift check pass; backend suite 87/87, frontend suite 23/23 and production build pass; CI and Compose YAML parse successfully. GitHub Actions has not run this change.
+
 ### 2026-12-22 — Browser authentication hardening
 
 - Migrated browser login, refresh, and logout to HttpOnly SameSite=Lax JWT cookies with CSRF validation on state-changing requests. The frontend stores only an in-memory signed-in marker and CSRF value, restores sessions through an authenticated API, and sends the access cookie for WebSocket authentication.
-- Kept desktop bearer authentication on dedicated login/refresh endpoints and updated the desktop client. Added backend coverage for cookie flags, CSRF enforcement, refresh rotation, logout/replay, desktop compatibility, and cookie-authenticated WebSockets; frontend coverage verifies no JWT storage/subprotocol exposure.
+- Browser login, refresh, and logout use HttpOnly SameSite=Lax JWT cookies with CSRF validation. Added backend coverage for cookie flags, CSRF enforcement, refresh rotation, logout/replay, and cookie-authenticated WebSockets; frontend coverage verifies no JWT storage/subprotocol exposure.
 - No database schema migration is needed. Verification passed: full backend suite 94/94, frontend suite 23/23 and production build, desktop suite 22/22, Django system check, and migration-drift check. Live cookie login, protected organization read, refresh rotation, and logout also passed. Production deployment still needs a selected host/domain and configured secrets.
 
 ### 2026-12-22 — Production security preflight

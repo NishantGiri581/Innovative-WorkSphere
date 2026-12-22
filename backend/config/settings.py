@@ -30,7 +30,7 @@ INSTALLED_APPS = [
     "organizations",
     "people",
     "tasks",
-    "work_sessions",
+    "work_sessions",  # Retained only so its removal migrations run on existing databases.
     "analytics",
     "notifications",
 ]

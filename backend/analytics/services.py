@@ -1,13 +1,12 @@
 from datetime import datetime, time, timedelta
 
-from django.db.models import Count, DurationField, ExpressionWrapper, F, Sum
+from django.db.models import Count
 from django.utils import timezone
 from django.db.models.functions import TruncDate
 
 from organizations.models import OrganizationMembership
 from people.models import Employee
 from tasks.models import Task
-from work_sessions.models import ActivityEvent, WorkSession
 
 
 MANAGEMENT_ROLES = {
@@ -43,21 +42,6 @@ def organization_summary(*, organization, membership, user, period_days=30):
         for offset in range(period_days)
     ]
 
-    sessions = WorkSession.objects.filter(
-        organization=organization, employee_id__in=employee_ids, started_at__gte=period_start
-    )
-    completed_duration = sessions.filter(ended_at__isnull=False, ended_at__gte=F("started_at")).aggregate(
-        value=Sum(ExpressionWrapper(F("ended_at") - F("started_at"), output_field=DurationField()))
-    )["value"] or timedelta(0)
-    event_rows = ActivityEvent.objects.filter(
-        organization=organization, employee_id__in=employee_ids, occurred_at__gte=period_start
-    ).values("event_type", "category").annotate(seconds=Sum("duration_seconds"))
-    application_seconds = sum(row["seconds"] for row in event_rows if row["event_type"] == ActivityEvent.EventType.APP_USAGE)
-    idle_seconds = sum(row["seconds"] for row in event_rows if row["event_type"] == ActivityEvent.EventType.IDLE)
-    application_categories = {
-        row["category"]: row["seconds"] for row in event_rows
-        if row["event_type"] == ActivityEvent.EventType.APP_USAGE
-    }
     return {
         "period_days": period_days,
         "period_start": period_start,
@@ -66,9 +50,4 @@ def organization_summary(*, organization, membership, user, period_days=30):
         "task_counts": task_counts,
         "total_tasks": sum(task_counts.values()),
         "pending_approvals": task_counts[Task.Status.SUBMITTED_FOR_REVIEW],
-        "active_sessions": sessions.filter(ended_at__isnull=True).count(),
-        "completed_session_seconds": int(completed_duration.total_seconds()),
-        "application_seconds": application_seconds,
-        "idle_seconds": idle_seconds,
-        "application_categories": application_categories,
     }

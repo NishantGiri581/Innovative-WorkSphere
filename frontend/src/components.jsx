@@ -147,31 +147,16 @@ function EmployeeDashboard({ tasks, onNavigate }) {
   </>
 }
 
-function formatDuration(seconds = 0) {
-  const totalMinutes = Math.floor(seconds / 60)
-  const hours = Math.floor(totalMinutes / 60)
-  const minutes = totalMinutes % 60
-  return hours ? `${hours}h ${minutes}m` : `${minutes}m`
-}
-
 export function ReportsView({ summary, error, periodDays, onPeriodChange }) {
   if (!summary) return error ? <p role="alert" className="inline-error">{error}</p> : <LoadingState />
   return <>
-    <header className="page-heading report-heading"><div><p className="eyebrow">TEAM ACTIVITY</p><h1>Reports</h1><p className="muted">Task, session, and recorded activity for the selected period.</p></div><label className="report-period">Report period<select value={periodDays} onChange={event => onPeriodChange(Number(event.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label></header>
+    <header className="page-heading report-heading"><div><p className="eyebrow">TEAM WORK</p><h1>Reports</h1><p className="muted">Task progress and completion trends for the selected period.</p></div><label className="report-period">Report period<select value={periodDays} onChange={event => onPeriodChange(Number(event.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label></header>
     <section className="metric-grid" aria-label="Team report summary">
       <article className="metric-card"><span className="metric-label">People in scope</span><strong>{summary.people_count}</strong><span className="metric-note">Based on your access</span></article>
       <article className="metric-card"><span className="metric-label">Tasks</span><strong>{summary.total_tasks}</strong><span className="metric-note">{summary.pending_approvals} awaiting review</span></article>
-      <article className="metric-card"><span className="metric-label">Active sessions</span><strong>{summary.active_sessions}</strong><span className="metric-note">Currently running</span></article>
-      <article className="metric-card"><span className="metric-label">Completed session time</span><strong>{formatDuration(summary.completed_session_seconds)}</strong><span className="metric-note">Last 30 days</span></article>
     </section>
     <section className="content-section report-section"><div className="section-heading"><div><p className="eyebrow">TASK TREND</p><h2>Tasks created each day</h2></div></div>
       <ol className="task-trend" aria-label="Tasks created per day">{(summary.daily_task_counts || []).map(day => <li key={day.date}><time dateTime={day.date}>{new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time><progress max={Math.max(1, ...summary.daily_task_counts.map(item => item.count))} value={day.count} aria-label={`${day.date}: ${day.count} tasks`} /><strong>{day.count}</strong></li>)}</ol>
-    </section>
-    <section className="content-section report-section"><div className="section-heading"><div><p className="eyebrow">RECORDED INTERVALS</p><h2>Application categories</h2></div></div>
-      <p className="report-note">Application time: <strong>{formatDuration(summary.application_seconds)}</strong> · Idle time: <strong>{formatDuration(summary.idle_seconds)}</strong></p>
-      <ul className="report-breakdown">{Object.entries(summary.application_categories || {}).map(([category, seconds]) => <li key={category}><span>{category.replaceAll('_', ' ')}</span><strong>{formatDuration(seconds)}</strong></li>)}</ul>
-      {!Object.keys(summary.application_categories || {}).length && <EmptyState title="No app activity recorded" detail="Opt-in desktop activity appears here after it syncs from active work sessions." />}
-      <p className="muted report-note">Recorded app and idle intervals describe device activity. They are not a productivity score.</p>
     </section>
   </>
 }

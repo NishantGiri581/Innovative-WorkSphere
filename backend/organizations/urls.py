@@ -23,7 +23,6 @@ urlpatterns = [
     ),
     path("organizations/<uuid:organization_id>/", include("people.urls")),
     path("organizations/<uuid:organization_id>/", include("tasks.urls")),
-    path("organizations/<uuid:organization_id>/", include("work_sessions.urls")),
     path("organizations/<uuid:organization_id>/", include("analytics.urls")),
     path("organizations/<uuid:organization_id>/", include("notifications.urls")),
 ]

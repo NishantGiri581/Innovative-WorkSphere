@@ -28,8 +28,11 @@ class NotificationConsumerTests(TransactionTestCase):
         return WebsocketCommunicator(
             application,
             f"/ws/organizations/{organization_id}/notifications/",
-            headers=[(b"origin", b"http://testserver")],
-            subprotocols=[f"worksphere.jwt.{token}", "worksphere.notifications.v1"],
+            headers=[
+                (b"origin", b"http://testserver"),
+                (b"cookie", f"worksphere_access={token}".encode()),
+            ],
+            subprotocols=["worksphere.notifications.v1"],
         )
 
     def cookie_communicator(self, token, organization_id=None):
@@ -101,5 +104,17 @@ class NotificationConsumerTests(TransactionTestCase):
             subprotocols=["worksphere.notifications.v1"],
         )
         connected, close_code = async_to_sync(no_token.connect)()
+        self.assertFalse(connected)
+        self.assertEqual(close_code, 4401)
+
+    def test_bearer_token_in_websocket_subprotocol_is_not_accepted(self):
+        token = str(RefreshToken.for_user(self.user).access_token)
+        communicator = WebsocketCommunicator(
+            application,
+            f"/ws/organizations/{self.org.id}/notifications/",
+            headers=[(b"origin", b"http://testserver")],
+            subprotocols=[f"worksphere.jwt.{token}", "worksphere.notifications.v1"],
+        )
+        connected, close_code = async_to_sync(communicator.connect)()
         self.assertFalse(connected)
         self.assertEqual(close_code, 4401)

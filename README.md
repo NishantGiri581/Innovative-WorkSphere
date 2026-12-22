@@ -1,10 +1,10 @@
 # Innovative WorkSphere
 
-Employee management and workforce productivity system with separate manager and employee dashboards, Django REST/ASGI APIs, React web client, PostgreSQL, Redis, and an optional visible PySide6 desktop client.
+Browser-based employee management and task workflow system with manager and employee dashboards, Django REST/ASGI APIs, React web client, PostgreSQL, and Redis.
 
 ## Current status
 
-Managers assign employees tasks with priority and due dates, track status and completion evidence, and receive progress notifications. Employees have a personal task dashboard and submit work for manager review. Deployment images and a PostgreSQL/Redis Compose stack are available; choose the hosting environment and provide its secrets before deployment. Native desktop collection verification remains pending. See [AI.md](AI.md) and [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md) for current status.
+Managers assign employees tasks with priority and due dates, track status and completion evidence, and receive progress notifications. Employees have a personal task dashboard and submit work for manager review. Both roles use the browser. Deployment images and a PostgreSQL/Redis Compose stack are available; choose the hosting environment and provide its secrets before deployment. See [AI.md](AI.md) and [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md) for current status.
 
 ## Deployment
 
@@ -14,7 +14,7 @@ The deployment package is the intended application runtime. Follow [docs/DEPLOYM
 
 These commands verify source changes; Docker Compose is the intended application runtime. Backend tests can use SQLite, while GitHub CI covers PostgreSQL and Redis. A separate notification worker drains the durable PostgreSQL outbox and retries WebSocket delivery through Redis.
 
-Browser sign-in uses HttpOnly SameSite=Lax access and refresh cookies with CSRF protection; cookies are Secure when Django runs outside debug mode. Desktop bearer credentials use the dedicated `/auth/token/desktop/` and `/auth/token/refresh/desktop/` routes.
+Browser sign-in uses HttpOnly SameSite=Lax access and refresh cookies with CSRF protection; cookies are Secure when Django runs outside debug mode.
 
 ```sh
 cd backend
@@ -29,8 +29,6 @@ npm ci
 npm test
 npm run build
 ```
-
-Desktop client tests use `QT_QPA_PLATFORM=offscreen python -m unittest discover -s desktop/tests -v`.
 
 ## Project documentation
 

@@ -23,9 +23,8 @@ beforeEach(() => {
   api.listOrganizations.mockResolvedValue([organization])
   api.loadWorkspace.mockResolvedValue({ employees: [employee], tasks: [task], memberships: [] })
   api.getAnalyticsSummary.mockResolvedValue({
-    people_count: 3, total_tasks: 7, pending_approvals: 2, active_sessions: 1,
-    completed_session_seconds: 3600, application_seconds: 1800, idle_seconds: 300,
-    task_counts: { ASSIGNED: 2, APPROVED: 5 }, application_categories: { DEVELOPMENT: 1800 },
+    people_count: 3, total_tasks: 7, pending_approvals: 2,
+    task_counts: { ASSIGNED: 2, APPROVED: 5 },
   })
   api.listNotifications.mockResolvedValue({ unread_count: 0, results: [] })
   api.openNotificationSocket.mockReturnValue(null)
@@ -149,7 +148,8 @@ describe('WorkSphere web app', () => {
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Reports' }))
 
     expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument()
-    expect(await screen.findByText('1h 0m')).toBeInTheDocument()
+    expect(screen.queryByText('Active sessions')).not.toBeInTheDocument()
+    expect(screen.queryByText('Completed session time')).not.toBeInTheDocument()
     expect(api.getAnalyticsSummary).toHaveBeenCalledWith('access-token', 'org-1', 30)
     expect(screen.getByLabelText('Report period')).toHaveValue('30')
   })

@@ -14,7 +14,7 @@ from rest_framework.exceptions import AuthenticationFailed, NotFound, Permission
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
@@ -168,11 +168,6 @@ class LoginView(TokenObtainPairView):
         return response
 
 
-class DesktopLoginView(TokenObtainPairView):
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "login"
-
-
 class CsrfTokenView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -197,10 +192,6 @@ class CookieTokenRefreshView(APIView):
         response = Response({"detail": "Session refreshed."})
         set_auth_cookies(response, access=tokens["access"], refresh=tokens.get("refresh"))
         return response
-
-
-class DesktopTokenRefreshView(TokenRefreshView):
-    pass
 
 
 class SessionView(APIView):
