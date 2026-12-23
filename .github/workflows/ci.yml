@@ -27,7 +27,7 @@ jobs:
           DEBUG=False
           ALLOWED_HOSTS=localhost
           TRUST_PROXY_SSL=True
-          SECURE_SSL_REDIRECT=True
+          SECURE_SSL_REDIRECT=False
           SECURE_HSTS_SECONDS=0
           SECURE_HSTS_INCLUDE_SUBDOMAINS=False
           SECURE_HSTS_PRELOAD=False
@@ -51,6 +51,15 @@ jobs:
         run: docker compose build backend notification-worker web
       - name: Validate Nginx config
         run: docker compose run --rm --no-deps web nginx -t
+      - name: Start and smoke test the deployment stack
+        run: |
+          set -euo pipefail
+          trap 'docker compose down --volumes --remove-orphans' EXIT
+          docker compose up --detach --wait --wait-timeout 180
+          curl --fail --silent --show-error http://localhost:8080/healthz
+          curl --fail --silent --show-error http://localhost:8080/api/v1/health/
+          docker compose exec --no-TTY redis redis-cli ping | grep -qx PONG
+          docker compose ps
 
   backend:
     name: Django checks and tests
