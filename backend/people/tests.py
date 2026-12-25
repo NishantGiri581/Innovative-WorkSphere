@@ -4,6 +4,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from audit.models import AuditEvent
 from organizations.models import Organization, OrganizationMembership
 from people.models import Employee
 
@@ -45,6 +46,14 @@ class PeopleApiTests(APITestCase):
 
         self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(create_response.data["code"], "ENG")
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization_id=self.organization_id,
+                actor=self.admin,
+                action="department.created",
+                target_id=create_response.data["id"],
+            ).exists()
+        )
         self.assertEqual(list_response.status_code, status.HTTP_200_OK)
         self.assertEqual(list_response.data["results"][0]["name"], "Engineering")
 
@@ -101,6 +110,14 @@ class PeopleApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["email"], "employee@example.com")
         self.assertEqual(response.data["employee_code"], "EMP-1001")
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization_id=self.organization_id,
+                actor=self.admin,
+                action="employee.created",
+                target_id=response.data["id"],
+            ).exists()
+        )
 
     def test_employee_profile_cannot_be_created_for_user_outside_organization(self):
         outsider = get_user_model().objects.create_user(
@@ -273,6 +290,15 @@ class PeopleApiTests(APITestCase):
         self.assertFalse(
             OrganizationMembership.objects.get(organization_id=self.organization_id, user=employee_user).is_active
         )
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization_id=self.organization_id,
+                actor=self.admin,
+                action="employee.status_changed",
+                target_id=employee.data["id"],
+                metadata={"from_status": "ACTIVE", "to_status": "INACTIVE"},
+            ).exists()
+        )
         self.assertTrue(OrganizationMembership.objects.get(organization=other_org, user=employee_user).is_active)
 
         self.client.patch(
@@ -304,10 +330,10 @@ class PeopleApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertNotEqual(first_profile.data["id"], second_profile.data["id"])
 
-    def test_manager_only_sees_employees_on_their_managed_teams(self):
+    def test_team_lead_only_sees_employees_on_their_managed_teams(self):
         manager = self.add_member(
             email="manager@example.com",
-            role=OrganizationMembership.Role.MANAGER,
+            role=OrganizationMembership.Role.TEAM_LEAD,
         )
         manager_profile = self.client.post(
             f"{self.base_url}/employees/",
@@ -343,6 +369,125 @@ class PeopleApiTests(APITestCase):
 
         self.assertEqual([item["email"] for item in response.data["results"]], ["assigned@example.com"])
         self.assertEqual(hidden.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_manager_can_add_verified_employee_with_generated_id_to_managed_team(self):
+        manager = self.add_member(email="manager@example.com", role=OrganizationMembership.Role.MANAGER)
+        manager_profile = self.client.post(
+            f"{self.base_url}/employees/",
+            {"user_id": str(manager.id), "employee_code": "MGR-1"},
+            format="json",
+        )
+        team = self.client.post(
+            f"{self.base_url}/teams/",
+            {"name": "Platform", "manager_id": manager_profile.data["id"]},
+            format="json",
+        )
+        new_user = get_user_model().objects.create_user(
+            email="new.employee@example.com",
+            password="Secure-passphrase-382!",
+        )
+        self.client.force_authenticate(manager)
+
+        response = self.client.post(
+            f"{self.base_url}/employees/",
+            {"email": new_user.email, "designation": "Analyst"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["email"], new_user.email)
+        self.assertEqual(response.data["employee_code"], "EMP-0001")
+        self.assertEqual(response.data["designation"], "Analyst")
+        self.assertTrue(
+            OrganizationMembership.objects.filter(
+                organization_id=self.organization_id,
+                user=new_user,
+                role=OrganizationMembership.Role.EMPLOYEE,
+                is_active=True,
+            ).exists()
+        )
+        self.assertTrue(
+            Employee.objects.get(id=response.data["id"]).team_memberships.filter(team_id=team.data["id"]).exists()
+        )
+        self.assertCountEqual(
+            AuditEvent.objects.filter(
+                organization_id=self.organization_id,
+                actor=manager,
+            ).values_list("action", flat=True),
+            ["membership.created", "employee.created", "team.employee_added"],
+        )
+        listed = self.client.get(f"{self.base_url}/employees/")
+        self.assertEqual([item["email"] for item in listed.data["results"]], [new_user.email])
+
+    def test_manager_with_multiple_teams_must_choose_where_to_add_verified_employee(self):
+        manager = self.add_member(email="manager@example.com", role=OrganizationMembership.Role.MANAGER)
+        manager_profile = self.client.post(
+            f"{self.base_url}/employees/", {"user_id": str(manager.id), "employee_code": "MGR-1"}, format="json"
+        )
+        first_team = self.client.post(
+            f"{self.base_url}/teams/", {"name": "Platform", "manager_id": manager_profile.data["id"]}, format="json"
+        )
+        second_team = self.client.post(
+            f"{self.base_url}/teams/", {"name": "Quality", "manager_id": manager_profile.data["id"]}, format="json"
+        )
+        new_user = get_user_model().objects.create_user(email="team-choice@example.com", password="Secure-passphrase-382!")
+        self.client.force_authenticate(manager)
+
+        missing_choice = self.client.post(f"{self.base_url}/employees/", {"email": new_user.email}, format="json")
+        selected = self.client.post(
+            f"{self.base_url}/employees/", {"email": new_user.email, "team_id": second_team.data["id"]}, format="json"
+        )
+
+        self.assertEqual(missing_choice.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("team_id", missing_choice.data)
+        self.assertEqual(selected.status_code, status.HTTP_201_CREATED, selected.data)
+        employee = Employee.objects.get(id=selected.data["id"])
+        self.assertTrue(employee.team_memberships.filter(team_id=second_team.data["id"]).exists())
+        self.assertFalse(employee.team_memberships.filter(team_id=first_team.data["id"]).exists())
+
+    def test_manager_employee_ids_skip_existing_codes_and_are_generated_by_server(self):
+        manager = self.add_member(email="manager@example.com", role=OrganizationMembership.Role.MANAGER)
+        manager_profile = self.client.post(
+            f"{self.base_url}/employees/",
+            {"user_id": str(manager.id), "employee_code": "MGR-1"},
+            format="json",
+        )
+        self.client.post(
+            f"{self.base_url}/teams/",
+            {"name": "Platform", "manager_id": manager_profile.data["id"]},
+            format="json",
+        )
+        existing = self.add_member(email="existing@example.com")
+        self.client.post(
+            f"{self.base_url}/employees/",
+            {"user_id": str(existing.id), "employee_code": "EMP-0001"},
+            format="json",
+        )
+        new_user = get_user_model().objects.create_user(email="new@example.com", password="Secure-passphrase-382!")
+        self.client.force_authenticate(manager)
+
+        response = self.client.post(
+            f"{self.base_url}/employees/",
+            {"email": new_user.email, "employee_code": "MANUAL-ID"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["employee_code"], "EMP-0002")
+
+    def test_manager_cannot_add_employee_without_managed_team(self):
+        manager = self.add_member(email="manager@example.com", role=OrganizationMembership.Role.MANAGER)
+        self.client.force_authenticate(manager)
+        new_user = get_user_model().objects.create_user(email="new@example.com", password="Secure-passphrase-382!")
+
+        response = self.client.post(
+            f"{self.base_url}/employees/",
+            {"email": new_user.email},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(OrganizationMembership.objects.filter(organization_id=self.organization_id, user=new_user).exists())
 
     def test_manager_only_sees_employees_on_their_managed_teams(self):
         manager = self.add_member(
@@ -420,6 +565,22 @@ class PeopleApiTests(APITestCase):
         self.assertEqual(team_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(member_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(str(member_response.data["employee_id"]), employee_response.data["id"])
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization_id=self.organization_id,
+                actor=self.admin,
+                action="team.created",
+                target_id=team_response.data["id"],
+            ).exists()
+        )
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization_id=self.organization_id,
+                actor=self.admin,
+                action="team.employee_added",
+                target_id=member_response.data["id"],
+            ).exists()
+        )
 
     def test_team_name_must_be_unique_within_organization(self):
         payload = {"name": "Platform"}

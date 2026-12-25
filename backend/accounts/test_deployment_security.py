@@ -19,6 +19,7 @@ class DeploymentSecuritySettingsTests(unittest.TestCase):
         environment.update({
             "DJANGO_SETTINGS_MODULE": "config.settings",
             "SECRET_KEY": "deployment-settings-test-secret-that-is-long-and-random-looking-7392",
+            "DOCUMENT_ENCRYPTION_KEYS": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
             "DEBUG": "False",
             "ALLOWED_HOSTS": "worksphere.example.invalid",
             "TRUST_PROXY_SSL": "True",
@@ -78,6 +79,43 @@ class DeploymentSecuritySettingsTests(unittest.TestCase):
             production["CSRF_TRUSTED_ORIGINS"],
             ["https://portal.example.invalid", "http://127.0.0.1:4173"],
         )
+
+    def test_neon_database_url_keeps_tls_and_uses_short_serverless_connections(self):
+        environment = os.environ.copy()
+        environment.update({
+            "DJANGO_SETTINGS_MODULE": "config.settings",
+            "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+            "SECRET_KEY": "deployment-settings-test-secret-that-is-long-and-random-looking-7392",
+            "DOCUMENT_ENCRYPTION_KEYS": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "DEBUG": "False",
+            "ALLOWED_HOSTS": "worksphere.example.invalid",
+            "TRUST_PROXY_SSL": "True",
+            "REDIS_URL": "redis://127.0.0.1:6379/0",
+            "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+            "DB_CONN_MAX_AGE": "0",
+            "DATABASE_URL": (
+                "postgresql://neon-user:p%40ss@ep-example-pooler.region.aws.neon.tech/worksphere"
+                "?sslmode=require&channel_binding=require"
+            ),
+        })
+        output = subprocess.check_output(
+            [sys.executable, "-c", (
+                "import json; from django.conf import settings; "
+                "db = settings.DATABASES['default']; "
+                "print(json.dumps({key: db[key] for key in "
+                "('ENGINE', 'NAME', 'USER', 'PASSWORD', 'HOST', 'PORT', 'OPTIONS', 'CONN_MAX_AGE')}))"
+            )],
+            env=environment,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        database = json.loads(output)
+        self.assertEqual(database["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(database["NAME"], "worksphere")
+        self.assertEqual(database["PASSWORD"], "p@ss")
+        self.assertEqual(database["PORT"], "5432")
+        self.assertEqual(database["OPTIONS"], {"sslmode": "require", "channel_binding": "require"})
+        self.assertEqual(database["CONN_MAX_AGE"], 0)
 
 
 if __name__ == "__main__":

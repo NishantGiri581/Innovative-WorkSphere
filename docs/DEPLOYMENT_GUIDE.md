@@ -1,15 +1,25 @@
 # Deployment guide
 
+## Vercel multi-service project
+
+The repository-root `vercel.json` declares a Django `backend` service and Vite `frontend` service. It routes `/api/*` and `/ws/*` to Django, then routes other paths to the SPA. These prefixes match the frontend client's same-origin `/api/v1` and `/ws` requests, so the browser keeps the HttpOnly cookie and CSRF flow on the Vercel deployment origin. The Django project exposes ASGI for authenticated WebSockets.
+
+Set the Vercel project root to the repository root so Vercel reads the top-level Services config. Add production environment variables to the backend runtime and any build environment that imports Django settings: a strong `SECRET_KEY`, `DEBUG=False`, explicit `ALLOWED_HOSTS`, `DATABASE_URL`, `REDIS_URL`, `DOCUMENT_ENCRYPTION_KEYS`, `FRONTEND_BASE_URL`, SMTP settings, and `CSRF_TRUSTED_ORIGINS` for the public production and permitted preview origins. For Neon, use its pooled PostgreSQL connection string for app requests and keep its `sslmode` setting; Django defaults to TLS-required if `sslmode` is omitted. Keep `DB_CONN_MAX_AGE=0` for serverless requests. Run migrations with the direct (non-pooled) Neon connection URL. Do not expose backend secrets as `VITE_*` variables. Keep `VITE_API_BASE_URL` unset so browser requests use the same-origin routed paths.
+
+Run Django migrations once against the managed PostgreSQL database before accepting traffic. Do not run migrations as part of each Vercel function invocation. Verify `/api/v1/health/`, sign-in, a CSRF-protected action, and a WebSocket notification after deployment.
+
+The two request services do not call each other server-side: the browser calls public `/api` and `/ws` routes, so no service binding is needed. PostgreSQL and Redis are external managed dependencies, not Vercel services. The repository also has continuous notification, automation, helpdesk, and retention workers. They are not request services and are not declared in this two-service config; deploy them as Vercel Daemons or keep them in the Compose runtime. Private employee document encryption currently uses filesystem storage, so production needs durable mounted storage or an encrypted object-storage backend before Vercel serverless instances can safely own those files. The existing Compose stack remains the complete supported runtime for those persistent and background workloads.
+
 ## Container stack
 
-`compose.yaml` builds and runs the React/Nginx web client, Django/Daphne API, a notification outbox worker, PostgreSQL, and Redis. It runs migrations and Django `collectstatic` once before starting the API and worker. The web container serves the React build and proxies REST, Django static files, and authenticated WebSockets to the API. PostgreSQL and Redis are private to the Compose network and use persistent volumes.
+`compose.yaml` builds and runs the React/Nginx web client, Django/Daphne API, notification outbox worker, deadline automation scheduler, helpdesk SLA reminder worker, document-retention worker, audit-retention worker, PostgreSQL, and Redis. It runs migrations and Django `collectstatic` once before starting the API and workers. The web container serves the React build and proxies REST, Django static files, and authenticated WebSockets to the API. PostgreSQL and Redis are private to the Compose network and use persistent volumes.
 
 The API image runs as a non-root user. Container health checks wait for the database, Redis, and API readiness before exposing the web service. The root project `.dockerignore` excludes local databases, credentials, caches, and frontend dependencies from build contexts.
 
 ## Required deployment configuration
 
 1. Use a host with Docker Engine and Docker Compose V2.
-2. Copy `deploy/env.example` to the ignored root `.env` file. Set a unique `SECRET_KEY`, a strong `POSTGRES_PASSWORD`, the deployed hostname in `ALLOWED_HOSTS` and `FRONTEND_BASE_URL`, and working SMTP credentials. Keep `.env` out of source control and restrict it to the deployment operator. Add `CSRF_TRUSTED_ORIGINS` only when the browser frontend is hosted on a different origin; use full scheme-and-host origins.
+2. Copy `deploy/env.example` to the ignored root `.env` file. Set a unique `SECRET_KEY`, a strong `POSTGRES_PASSWORD`, the deployed hostname in `ALLOWED_HOSTS` and `FRONTEND_BASE_URL`, working SMTP credentials, and `DOCUMENT_ENCRYPTION_KEYS` with a Fernet key from the deployment secret manager. Keep `.env` out of source control and restrict it to the deployment operator. Add `CSRF_TRUSTED_ORIGINS` only when the browser frontend is hosted on a different origin; use full scheme-and-host origins.
 3. Keep `TRUST_PROXY_SSL=True` only when a trusted TLS reverse proxy terminates HTTPS and forwards `X-Forwarded-Proto: https`. Production defaults to `SECURE_SSL_REDIRECT=True` and refuses that setting without the trusted-proxy declaration. By default, the web container binds to `127.0.0.1:8080`; configure the host proxy to send HTTPS traffic there. A platform load balancer on another host needs a private network route and an appropriate `PUBLIC_BIND_ADDRESS`.
 4. Validate and deploy:
 
@@ -20,7 +30,16 @@ docker compose ps
 docker compose logs migrate backend notification-worker web
 ```
 
+## Operational follow-up
+
+- Set each tenant's audit and employee-document retention periods in the relevant admin screens. Preview document deletion with `docker compose exec backend python manage.py prune_employee_documents`; apply only after reviewing the count with `--execute`.
+- Before turning on encrypted document storage for existing installations, configure `DOCUMENT_ENCRYPTION_KEYS` in the secret manager and run `docker compose exec backend python manage.py encrypt_employee_documents`. Retain old Fernet keys in the comma-separated key ring during key rotation.
+- Capture representative PostgreSQL plans after deployment with `docker compose exec backend python manage.py capture_query_plans <organization-uuid>`. Save the output with the tenant size and database version, then compare plans before and after any index change.
+- The helpdesk reminder and document retention workers poll automatically. External calendar-provider sync still needs the public HTTPS deployment and provider credentials; local recurrence is available without that integration.
+
 The first migration service runs `migrate` and `collectstatic`; the backend and notification worker start only when that service, PostgreSQL, and Redis are healthy. Task updates and notification rows plus their outbox delivery intent commit together. The worker polls the durable database outbox and delivers events to Redis Channels with exponential retry and lease recovery. The public health endpoint is `GET /api/v1/health/`; it confirms database access and returns only `{"status":"ok"}`.
+
+The audit-retention and employee-document workers check configured organization policies daily. No audit or employee-document data is pruned until a Company Admin or HR Admin configures a retention period. Employee PDF files are encrypted before storage. For an existing deployment, set the managed key and run `docker compose run --rm backend python manage.py encrypt_employee_documents` before serving existing documents through the updated API. For key rotation, provide the new primary Fernet key followed by previous keys, run the command, then remove retired keys after re-encryption. Retain encrypted document backups and all required keys together. The document-retention command is dry-run by default; the Compose worker runs with `--execute` after an explicit per-organization policy is configured.
 
 GitHub CI now takes a custom-format PostgreSQL dump after migrations, restores it into a fresh isolated database, and compares migration-record counts. This checks archive readability and schema restoration; production backup encryption, retention, off-host storage, and restore drills still need environment-specific setup.
 

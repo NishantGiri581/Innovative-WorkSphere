@@ -118,3 +118,19 @@ class NotificationConsumerTests(TransactionTestCase):
         connected, close_code = async_to_sync(communicator.connect)()
         self.assertFalse(connected)
         self.assertEqual(close_code, 4401)
+
+    def test_websocket_rejects_untrusted_browser_origin(self):
+        token = str(RefreshToken.for_user(self.user).access_token)
+        communicator = WebsocketCommunicator(
+            application,
+            f"/ws/organizations/{self.org.id}/notifications/",
+            headers=[
+                (b"origin", b"https://attacker.example"),
+                (b"cookie", f"worksphere_access={token}".encode()),
+            ],
+            subprotocols=["worksphere.notifications.v1"],
+        )
+
+        connected, close_code = async_to_sync(communicator.connect)()
+
+        self.assertFalse(connected)

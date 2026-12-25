@@ -24,10 +24,19 @@ The portable Compose deployment uses persistent PostgreSQL/Redis volumes and a o
 - `accounts`: custom user identity, authentication, and login lifecycle.
 - `organizations`: tenant records and role-bearing memberships.
 - `people`: employees, departments, teams, and reporting relationships.
+- `projects`: team-owned project records and team-scoped lifecycle access.
 - `tasks`: assignment, state transitions, evidence, and approval history.
+- `attendance`: employee-initiated manual clock-in/out records with tenant/team-scoped reads; no desktop or device data.
+- `helpdesk`: text-only tickets and replies with requester, managed-team and organization-scoped access.
+- `team_calendar`: team-owned events with employee member-team reads and manager-scoped writes.
+- `announcements`: organization-wide text notices; active members read, management roles publish.
+- `assets`: team-owned equipment inventory with manager/admin assignment and employee-assignee reads.
+- `employee_documents`: private PDFs stored outside public web roots; employee self-scope and Company/HR Admin organization scope, with authorized streaming downloads.
 - `analytics`: scoped summaries computed from tasks.
 - `notifications`: recipient-scoped persisted messages and transactional outbox records; a dedicated worker retries delivery to authenticated Channels groups.
-- `audit`: immutable security and business events (planned).
+- `audit`: tenant-scoped append-only business events for organization/membership, department/team, employee and task changes; a paginated admin/HR read API. Retention is not configured.
+- `automation`: management-only, tenant-scoped task-event notification rules and execution history. Rules call the existing notification/outbox service; source-event idempotency is enforced in PostgreSQL. No arbitrary code or AI provider is executed.
+- The Compose `automation-scheduler` runs `run_task_deadline_automation` every 60 seconds. A one-shot invocation is available for local checks; deadline checks use timezone-aware task deadlines and explicit rule cadence.
 
 Business transitions belong in services, serializer validation handles request shape, and permissions/querysets enforce access. Each organization-owned record must have an explicit organization foreign key or a traceable parent relationship.
 
@@ -39,13 +48,13 @@ An authenticated user creates an organization. One database transaction creates 
 
 - PostgreSQL is the production and CI database; UUID primary keys and timezone-aware timestamps are standard.
 - Local tests may use isolated SQLite if no PostgreSQL service is available, with PostgreSQL CI as the integration gate.
-- Browser JWTs are issued in HttpOnly, SameSite=Lax cookies; unsafe requests use Django CSRF validation and browser refresh rotates/blacklists refresh tokens. The browser WebSocket handshake sends its access cookie; clients cannot read either browser JWT.
+- Browser JWTs are issued in HttpOnly, SameSite=Lax cookies; unsafe requests use Django CSRF validation and browser refresh rotates/blacklists refresh tokens. REST Bearer authentication is disabled. The browser WebSocket handshake sends its access cookie; clients cannot read either browser JWT.
 - Secrets are provided through environment variables. Production uses HTTPS, secure cookies where applicable, restricted CORS, and explicit allowed hosts.
 - Django runs under Daphne/ASGI for WebSocket support. `REDIS_URL` configures the production/CI Channels layer; local debug mode uses the in-memory layer.
 
 ## Security boundaries
 
-Authenticate before exposing tenant APIs. Check membership on every tenant read and write. Validate role and object scope on the backend. WebSocket groups must be tenant/team scoped. The product does not collect employee device activity data.
+Authenticate before exposing tenant APIs. Check membership on every tenant read and write. Validate role and object scope on the backend. WebSocket groups are tenant/user scoped; the ASGI application validates allowed browser origins, cookie identity, and active organization membership. The product does not collect employee device activity data.
 
 ## Scaling path
 

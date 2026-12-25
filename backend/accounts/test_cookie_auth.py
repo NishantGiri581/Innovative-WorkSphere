@@ -4,6 +4,7 @@ from django.urls import reverse
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from organizations.models import Organization, OrganizationMembership
 
@@ -89,6 +90,17 @@ class CookieAuthenticationTests(APITestCase):
         self.assertNotIn("access", refreshed.data)
         self.assertNotIn("refresh", refreshed.data)
         self.assertNotEqual(self.client.cookies["worksphere_refresh"].value, initial_refresh)
+
+    def test_api_does_not_authenticate_legacy_bearer_jwt_headers(self):
+        access_token = str(RefreshToken.for_user(self.user).access_token)
+        client = APIClient()
+
+        response = client.get(
+            reverse("organization-list"),
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_logout_clears_cookie_tokens_and_legacy_bearer_routes_are_removed(self):
         self.assertEqual(self.login().status_code, status.HTTP_200_OK)

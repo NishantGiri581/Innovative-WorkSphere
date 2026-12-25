@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core import mail
@@ -10,6 +12,7 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from audit.models import AuditEvent
 from organizations.models import Organization, OrganizationMembership
 
 
@@ -39,6 +42,24 @@ class OrganizationApiTests(APITestCase):
                 is_active=True,
             ).exists()
         )
+        self.assertCountEqual(
+            AuditEvent.objects.filter(organization_id=response.data["id"]).values_list("action", flat=True),
+            ["membership.created", "organization.created"],
+        )
+
+    def test_business_audit_events_share_validated_request_correlation_id(self):
+        request_id = uuid.uuid4()
+
+        response = self.client.post(
+            reverse("organization-list"),
+            {"name": "Correlated Org", "timezone": "UTC"},
+            format="json",
+            HTTP_X_REQUEST_ID=str(request_id),
+        )
+
+        events = AuditEvent.objects.filter(organization_id=response.data["id"])
+        self.assertEqual(response["X-Request-ID"], str(request_id))
+        self.assertEqual(set(events.values_list("correlation_id", flat=True)), {request_id})
 
     def test_user_only_lists_organizations_they_belong_to(self):
         self.client.post(
@@ -142,6 +163,11 @@ class AuthenticationApiTests(APITestCase):
         self.assertFalse(user.is_email_verified)
         self.assertEqual(membership.organization.name, "Northwind")
         self.assertEqual(membership.role, OrganizationMembership.Role.COMPANY_ADMIN)
+        self.assertCountEqual(
+            AuditEvent.objects.filter(organization_id=response.data["organization"]["id"]).values_list("action", flat=True),
+            ["membership.created", "organization.created"],
+        )
+
         self.assertEqual(len(mail.outbox), 1)
 
     def test_registration_without_organization_creates_an_unverified_account(self):
@@ -401,6 +427,13 @@ class OrganizationMembershipApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         membership = OrganizationMembership.objects.get(organization=self.organization, user=employee)
         self.assertEqual(membership.role, OrganizationMembership.Role.EMPLOYEE)
+        event = AuditEvent.objects.get(
+            organization=self.organization,
+            action="membership.created",
+            target_id=str(membership.id),
+        )
+        self.assertEqual(event.actor, self.admin)
+        self.assertEqual(event.metadata, {"role": "EMPLOYEE", "is_active": True})
 
     def test_membership_creation_rejects_unknown_accounts(self):
         response = self.client.post(
@@ -488,6 +521,15 @@ class OrganizationMembershipApiTests(APITestCase):
         membership.refresh_from_db()
         self.assertEqual(membership.role, OrganizationMembership.Role.MANAGER)
         self.assertFalse(membership.is_active)
+        self.assertTrue(
+            AuditEvent.objects.filter(
+                organization=self.organization,
+                actor=self.admin,
+                action="membership.updated",
+                target_id=str(membership.id),
+                metadata={"role": "MANAGER", "is_active": False},
+            ).exists()
+        )
 
     def test_company_admin_cannot_remove_the_last_active_company_admin(self):
         own_membership = OrganizationMembership.objects.get(

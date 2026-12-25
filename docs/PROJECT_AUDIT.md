@@ -1,5 +1,7 @@
 # Project audit
 
+> This file preserves the historical audit from the project's initial empty-directory inspection. For current repository findings and verification, see [CURRENT_STATE_AUDIT.md](CURRENT_STATE_AUDIT.md), [FEATURE_INVENTORY.md](FEATURE_INVENTORY.md), [SECURITY_AUDIT.md](SECURITY_AUDIT.md), and [TEST_RECONCILIATION.md](TEST_RECONCILIATION.md).
+
 **Audit date:** 2026-12-22  
 **Target:** `/Users/nishantgiri/Desktop/Innovative-WorkSphere`
 

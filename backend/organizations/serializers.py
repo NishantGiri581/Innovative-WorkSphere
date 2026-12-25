@@ -3,10 +3,14 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
+from django.utils import timezone
 from rest_framework import serializers
 
-from organizations.models import Organization, OrganizationMembership
+from audit.services import record_audit_event
+from organizations.invitation_services import create_invitation
+from organizations.models import Organization, OrganizationInvitation, OrganizationMembership
 from organizations.services import create_organization
+from people.models import Team
 
 
 class OrganizationSerializer(serializers.ModelSerializer):
@@ -101,18 +105,110 @@ class OrganizationMembershipSerializer(serializers.Serializer):
         user = validated_data.pop("email", None)
         if user is None:
             raise serializers.ValidationError({"email": "An existing account email is required."})
-        return OrganizationMembership.objects.create(
+        membership = OrganizationMembership.objects.create(
             organization=self.context["organization"],
             user=user,
             **validated_data,
         )
+        record_audit_event(
+            organization=membership.organization,
+            actor=self.context["request"].user,
+            action="membership.created",
+            target_type="OrganizationMembership",
+            target_id=membership.id,
+            metadata={"role": membership.role, "is_active": membership.is_active},
+        )
+        return membership
 
     @transaction.atomic
     def update(self, instance, validated_data):
         instance.role = validated_data.get("role", instance.role)
         instance.is_active = validated_data.get("is_active", instance.is_active)
         instance.save(update_fields=("role", "is_active", "updated_at"))
+        record_audit_event(
+            organization=instance.organization,
+            actor=self.context["request"].user,
+            action="membership.updated",
+            target_type="OrganizationMembership",
+            target_id=instance.id,
+            metadata={"role": instance.role, "is_active": instance.is_active},
+        )
         return instance
+
+
+class OrganizationInvitationSerializer(serializers.ModelSerializer):
+    team_id = serializers.UUIDField(source="team.id", read_only=True)
+    team_name = serializers.CharField(source="team.name", read_only=True, allow_null=True)
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrganizationInvitation
+        fields = (
+            "id", "email", "role", "team_id", "team_name", "designation", "status", "expires_at",
+            "accepted_at", "cancelled_at", "send_count", "created_at",
+        )
+        read_only_fields = fields
+
+    def get_status(self, invitation):
+        if invitation.accepted_at:
+            return "ACCEPTED"
+        if invitation.cancelled_at:
+            return "CANCELLED"
+        if invitation.expires_at <= timezone.now():
+            return "EXPIRED"
+        return "PENDING"
+
+
+class OrganizationInvitationCreateSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    role = serializers.ChoiceField(choices=OrganizationMembership.Role.choices)
+    team_id = serializers.UUIDField(required=False, allow_null=True)
+    designation = serializers.CharField(max_length=120, required=False, allow_blank=True)
+
+    def validate_email(self, value):
+        return value.strip().casefold()
+
+    def validate(self, attrs):
+        view = self.context["view"]
+        membership = view.membership
+        role = attrs["role"]
+        team_id = attrs.get("team_id")
+        if membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD}:
+            if role != OrganizationMembership.Role.EMPLOYEE:
+                raise serializers.ValidationError({"role": "Managers can invite employees only."})
+            if not team_id:
+                raise serializers.ValidationError({"team_id": "Choose one of your managed teams."})
+        if (
+            membership.role == OrganizationMembership.Role.HR_ADMIN
+            and role == OrganizationMembership.Role.COMPANY_ADMIN
+        ):
+            raise serializers.ValidationError({"role": "Only a company admin can invite another company admin."})
+
+        team = None
+        if team_id:
+            team = Team.objects.filter(id=team_id, organization=view.organization).select_related("manager").first()
+            if team is None:
+                raise serializers.ValidationError({"team_id": "Choose a team in this organization."})
+            if membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD} and team.manager_id != view.manager_employee_id:
+                raise serializers.ValidationError({"team_id": "Choose one of your managed teams."})
+        attrs["team"] = team
+        return attrs
+
+    def create(self, validated_data):
+        view = self.context["view"]
+        return create_invitation(
+            organization=view.organization,
+            actor=view.request.user,
+            email=validated_data["email"],
+            role=validated_data["role"],
+            team=validated_data.get("team"),
+            designation=validated_data.get("designation", ""),
+        )
+
+
+class InvitationAcceptSerializer(serializers.Serializer):
+    token = serializers.CharField(trim_whitespace=False, write_only=True)
+    password = serializers.CharField(required=False, allow_blank=False, trim_whitespace=False, write_only=True)
 
 
 def organizations_for_user(user):

@@ -10,5 +10,8 @@ node_modules/
 dist/
 coverage/
 staticfiles/
+private_documents/
 media/
 .DS_Store
+.vercel
+.env*

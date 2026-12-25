@@ -10,9 +10,13 @@ Managers assign employees tasks with priority and due dates, track status and co
 
 The deployment package is the intended application runtime. Follow [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) to configure the ignored `.env` file, trusted HTTPS proxy, and run the Docker Compose V2 stack. It builds React/Nginx, non-root Django/Daphne, and background notification-worker images, starts PostgreSQL and Redis with health checks, and applies migrations before the API and worker start. GitHub Actions is configured to validate Compose and build these images without publishing or deploying them.
 
+The repository root `vercel.json` also configures Vercel Services for the Vite frontend and Django API under one project. It routes `/api/*` and `/ws/*` to Django and all other paths to the frontend. Review the Vercel-specific environment, migration, persistent storage, and background worker requirements in the deployment guide before production use.
+
 ## Developer checks
 
 These commands verify source changes; Docker Compose is the intended application runtime. Backend tests can use SQLite, while GitHub CI covers PostgreSQL and Redis. A separate notification worker drains the durable PostgreSQL outbox and retries WebSocket delivery through Redis.
+
+For a one-shot local task deadline reminder scan, run `cd backend && python manage.py run_task_deadline_automation`. The configured Compose runtime polls deadline rules every 60 seconds.
 
 Browser sign-in uses HttpOnly SameSite=Lax access and refresh cookies with CSRF protection; cookies are Secure when Django runs outside debug mode.
 
@@ -33,6 +37,11 @@ npm run build
 ## Project documentation
 
 - [Repository audit](docs/PROJECT_AUDIT.md)
+- [Current state audit](docs/CURRENT_STATE_AUDIT.md)
+- [Feature inventory](docs/FEATURE_INVENTORY.md)
+- [Security audit](docs/SECURITY_AUDIT.md)
+- [Role permission matrix](docs/ROLE_PERMISSION_MATRIX.md)
+- [Test reconciliation](docs/TEST_RECONCILIATION.md)
 - [System architecture](docs/SYSTEM_ARCHITECTURE.md)
 - [Database design](docs/DATABASE_DESIGN.md)
 - [API specification](docs/API_SPECIFICATION.md)

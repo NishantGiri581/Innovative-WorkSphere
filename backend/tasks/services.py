@@ -1,6 +1,7 @@
 from django.db import transaction
 from rest_framework.exceptions import APIException, PermissionDenied
 
+from audit.services import record_audit_event
 from organizations.models import OrganizationMembership
 from people.models import Employee, TeamMembership
 from notifications.models import Notification
@@ -73,6 +74,10 @@ def transition_task(*, task_id, organization, actor, membership, action, comment
         from_status = Task.Status.REJECTED
     elif task.status != from_status:
         raise InvalidTransition()
+    if action == "start" and task.dependencies.exclude(depends_on__status=Task.Status.APPROVED).exists():
+        raise InvalidTransition("This task is blocked until its prerequisite tasks are approved.")
+    if action == "submit" and task.checklist_items.filter(is_completed=False).exists():
+        raise InvalidTransition("Complete all checklist items before submitting this task.")
     submission = None
     if action == "submit":
         if not evidence or not evidence.strip():
@@ -83,6 +88,14 @@ def transition_task(*, task_id, organization, actor, membership, action, comment
     transition = TaskTransition.objects.create(
         task=task, actor=actor, from_status=from_status, to_status=to_status,
         comment=comment.strip(), submission=submission,
+    )
+    record_audit_event(
+        organization=organization,
+        actor=actor,
+        action=f"task.{action}",
+        target_type="Task",
+        target_id=task.id,
+        metadata={"from_status": from_status, "to_status": to_status},
     )
     if action in {"accept", "start"}:
         title = "Employee accepted a task" if action == "accept" else "Employee started work"
@@ -116,4 +129,15 @@ def transition_task(*, task_id, organization, actor, membership, action, comment
             title="Task update",
             body=f"{task.title} — {message}",
         )
+    if action in {"start", "submit", "approve", "reject"}:
+        from automation.models import AutomationRule
+        from automation.services import execute_task_event
+
+        trigger = {
+            "start": AutomationRule.Trigger.TASK_STARTED,
+            "submit": AutomationRule.Trigger.TASK_SUBMITTED,
+            "approve": AutomationRule.Trigger.TASK_APPROVED,
+            "reject": AutomationRule.Trigger.TASK_REJECTED,
+        }[action]
+        execute_task_event(task=task, trigger=trigger, source_event_key=transition.id)
     return task

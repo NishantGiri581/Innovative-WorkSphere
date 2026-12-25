@@ -17,6 +17,8 @@
 
 The product does not monitor employee devices or collect application usage, window titles, idle time, keystrokes, clipboard data, passwords, private messages, page contents, screenshots, or hidden recordings. Work progress is represented by assigned tasks, submitted evidence, and manager review.
 
+Private employee PDFs are limited to the employee and Company/HR Admin roles. Files use generated storage names outside public web paths and are downloaded only through an authorized API. Automatic retention is not configured; define retention and encrypted storage/backup requirements before production.
+
 
 ## Tenant isolation
 
@@ -28,4 +30,4 @@ Use encrypted backups and test restore before production. Scan dependencies and 
 
 ## Incident handling
 
-Production release must define owner, escalation contacts, credential rotation, audit retention, backup recovery, and user notification procedures. These are not configured yet.
+Production release must define owner, escalation contacts, credential rotation, organization audit-retention settings, backup recovery, and user notification procedures. The application exposes tenant-scoped retention configuration; each organization must set its own period before the daily worker prunes events.

@@ -4,10 +4,12 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from audit.models import AuditEvent
 from organizations.models import OrganizationMembership
 from notifications.models import Notification
 from people.models import Employee, Team, TeamMembership
-from tasks.models import TaskTransition
+from projects.models import Project
+from tasks.models import Task, TaskTransition
 
 
 class TaskWorkflowApiTests(APITestCase):
@@ -73,6 +75,17 @@ class TaskWorkflowApiTests(APITestCase):
             "ASSIGNED", "ACCEPTED", "IN_PROGRESS", "SUBMITTED_FOR_REVIEW", "APPROVED"
         ])
         self.assertEqual(history.data[3]["evidence"], "PR #42 merged and smoke checked.")
+        events = AuditEvent.objects.filter(
+            organization_id=self.organization_id,
+            target_type="Task",
+            target_id=self.task_id,
+        ).order_by("created_at")
+        self.assertEqual(
+            list(events.values_list("action", flat=True)),
+            ["task.assigned", "task.accept", "task.start", "task.submit", "task.approve"],
+        )
+        self.assertNotIn("evidence", events.last().metadata)
+        self.assertNotIn("comment", events.last().metadata)
 
     def test_task_assignment_and_review_transitions_create_recipient_notifications(self):
         assigned = Notification.objects.get(
@@ -125,6 +138,162 @@ class TaskWorkflowApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["deadline"].replace("+00:00", "Z"), deadline)
+
+    def test_manager_can_link_task_to_project_owned_by_assignees_team(self):
+        project = Project.objects.create(
+            team=self.team,
+            name="Employee onboarding",
+            status=Project.Status.ACTIVE,
+            created_by=self.manager,
+        )
+
+        response = self.client.post(self.base, {
+            "title": "Build onboarding checklist",
+            "assigned_to_id": str(self.employee_profile.id),
+            "project_id": str(project.id),
+            "priority": "HIGH",
+        }, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(str(response.data["project_id"]), str(project.id))
+        self.assertEqual(response.data["project_name"], "Employee onboarding")
+
+    def test_task_project_must_belong_to_assignees_team_and_active_organization(self):
+        self.client.force_authenticate(self.admin)
+        other_team = Team.objects.create(
+            organization_id=self.organization_id, name="Support", manager=self.manager_employee
+        )
+        other_project = Project.objects.create(
+            team=other_team, name="Support project", created_by=self.manager
+        )
+
+        mismatch = self.client.post(self.base, {
+            "title": "Wrong team project",
+            "assigned_to_id": str(self.employee_profile.id),
+            "project_id": str(other_project.id),
+            "priority": "MEDIUM",
+        }, format="json")
+
+        self.assertEqual(mismatch.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("project_id", mismatch.data)
+
+    def test_manager_adds_same_project_dependency_and_employee_can_read_it(self):
+        project = Project.objects.create(team=self.team, name="Dependency project", created_by=self.manager)
+        task = Task.objects.get(id=self.task_id)
+        task.project = project
+        task.save(update_fields=["project"])
+        prerequisite = Task.objects.create(
+            organization_id=self.organization_id, project=project, title="Prepare design",
+            assigned_to=self.employee_profile, created_by=self.manager,
+        )
+        endpoint = f"{self.base}{self.task_id}/dependencies/"
+        self.client.force_authenticate(self.manager)
+
+        created = self.client.post(endpoint, {"depends_on_id": str(prerequisite.id)}, format="json")
+
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, getattr(created, "data", None))
+        self.assertEqual(str(created.data["depends_on_id"]), str(prerequisite.id))
+        task_detail = self.client.get(f"{self.base}{self.task_id}/")
+        self.assertEqual(task_detail.status_code, status.HTTP_200_OK)
+        self.assertTrue(task_detail.data["blocked_by_dependencies"])
+        self.assertEqual(task_detail.data["unmet_dependency_count"], 1)
+        listed = self.client.get(endpoint)
+        self.assertEqual(listed.status_code, status.HTTP_200_OK)
+        self.assertEqual(listed.data["results"][0]["depends_on_title"], "Prepare design")
+        self.client.force_authenticate(self.employee)
+        employee_list = self.client.get(endpoint)
+        self.assertEqual(employee_list.status_code, status.HTTP_200_OK)
+        denied = self.client.post(endpoint, {"depends_on_id": str(prerequisite.id)}, format="json")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(self.manager)
+        removed = self.client.delete(f"{endpoint}{created.data['id']}/")
+        self.assertEqual(removed.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_task_dependencies_reject_cross_project_links_and_cycles(self):
+        project = Project.objects.create(team=self.team, name="Dependency project", created_by=self.manager)
+        another_project = Project.objects.create(team=self.team, name="Other project", created_by=self.manager)
+        task = Task.objects.get(id=self.task_id)
+        task.project = project
+        task.save(update_fields=["project"])
+        other_project_task = Task.objects.create(
+            organization_id=self.organization_id, project=another_project, title="Other project work",
+            assigned_to=self.employee_profile, created_by=self.manager,
+        )
+        prerequisite = Task.objects.create(
+            organization_id=self.organization_id, project=project, title="Prepare design",
+            assigned_to=self.employee_profile, created_by=self.manager,
+        )
+        endpoint = f"{self.base}{self.task_id}/dependencies/"
+        self.client.force_authenticate(self.manager)
+
+        cross_project = self.client.post(endpoint, {"depends_on_id": str(other_project_task.id)}, format="json")
+        self.assertEqual(cross_project.status_code, status.HTTP_400_BAD_REQUEST)
+        first_link = self.client.post(endpoint, {"depends_on_id": str(prerequisite.id)}, format="json")
+        self.assertEqual(first_link.status_code, status.HTTP_201_CREATED, getattr(first_link, "data", None))
+        cycle = self.client.post(
+            f"{self.base}{prerequisite.id}/dependencies/", {"depends_on_id": str(self.task_id)}, format="json"
+        )
+        self.assertEqual(cycle.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_employee_cannot_start_task_until_all_dependencies_are_approved(self):
+        project = Project.objects.create(team=self.team, name="Dependency project", created_by=self.manager)
+        task = Task.objects.get(id=self.task_id)
+        task.project = project
+        task.save(update_fields=["project"])
+        prerequisite = Task.objects.create(
+            organization_id=self.organization_id, project=project, title="Prepare design",
+            assigned_to=self.employee_profile, created_by=self.manager,
+        )
+        self.client.force_authenticate(self.manager)
+        linked = self.client.post(
+            f"{self.base}{self.task_id}/dependencies/", {"depends_on_id": str(prerequisite.id)}, format="json"
+        )
+        self.assertEqual(linked.status_code, status.HTTP_201_CREATED, getattr(linked, "data", None))
+        self.client.force_authenticate(self.employee)
+        self.assertEqual(self.client.post(f"{self.detail}accept/", {}, format="json").status_code, status.HTTP_200_OK)
+        blocked = self.client.post(f"{self.detail}start/", {}, format="json")
+        self.assertEqual(blocked.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(blocked.data["detail"], "This task is blocked until its prerequisite tasks are approved.")
+        Task.objects.filter(id=prerequisite.id).update(status=Task.Status.APPROVED)
+        started = self.client.post(f"{self.detail}start/", {}, format="json")
+        self.assertEqual(started.status_code, status.HTTP_200_OK, started.data)
+
+    def test_task_checklist_items_must_be_completed_before_employee_can_submit(self):
+        endpoint = f"{self.detail}checklist/"
+        item_response = self.client.post(endpoint, {"title": "Run automated tests"}, format="json")
+        self.assertEqual(item_response.status_code, status.HTTP_201_CREATED, getattr(item_response, "data", None))
+        second_item = self.client.post(endpoint, {"title": "Review test output"}, format="json")
+        self.assertEqual(second_item.status_code, status.HTTP_201_CREATED, getattr(second_item, "data", None))
+        self.assertEqual(second_item.data["position"], 1)
+        item_id = item_response.data["id"]
+
+        self.client.force_authenticate(self.employee)
+        accepted = self.client.post(f"{self.detail}accept/", {}, format="json")
+        started = self.client.post(f"{self.detail}start/", {}, format="json")
+        self.assertEqual(accepted.status_code, status.HTTP_200_OK)
+        self.assertEqual(started.status_code, status.HTTP_200_OK)
+        blocked = self.client.post(f"{self.detail}submit/", {"evidence": "Ready for review"}, format="json")
+        self.assertEqual(blocked.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(blocked.data["detail"], "Complete all checklist items before submitting this task.")
+
+        completed = self.client.patch(f"{endpoint}{item_id}/", {"is_completed": True}, format="json")
+        self.assertEqual(completed.status_code, status.HTTP_200_OK, getattr(completed, "data", None))
+        self.assertTrue(completed.data["is_completed"])
+        second_completed = self.client.patch(f"{endpoint}{second_item.data['id']}/", {"is_completed": True}, format="json")
+        self.assertEqual(second_completed.status_code, status.HTTP_200_OK, getattr(second_completed, "data", None))
+        submitted = self.client.post(f"{self.detail}submit/", {"evidence": "All checks passed"}, format="json")
+        self.assertEqual(submitted.status_code, status.HTTP_200_OK, submitted.data)
+
+    def test_checklists_can_only_be_defined_before_task_acceptance(self):
+        endpoint = f"{self.detail}checklist/"
+        created = self.client.post(endpoint, {"title": "Review release notes"}, format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, getattr(created, "data", None))
+        self.client.force_authenticate(self.employee)
+        self.client.post(f"{self.detail}accept/", {}, format="json")
+        denied_create = self.client.post(endpoint, {"title": "Late checklist item"}, format="json")
+        denied_delete = self.client.delete(f"{endpoint}{created.data['id']}/")
+        self.assertEqual(denied_create.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(denied_delete.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_manager_task_list_exposes_latest_completion_evidence_for_review(self):
         self.client.force_authenticate(self.employee)

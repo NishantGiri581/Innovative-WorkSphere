@@ -24,7 +24,13 @@ class OrganizationScopedMixin:
             raise NotFound("Organization not found.") from None
         self.organization = self.membership.organization
         if request.method not in {"GET", "HEAD", "OPTIONS"} and self.membership.role not in MANAGEMENT_ROLES:
-            raise PermissionDenied("Your organization role cannot manage people records.")
+            manager_employee_create = (
+                self.membership.role == OrganizationMembership.Role.MANAGER
+                and request.method == "POST"
+                and getattr(self, "allow_manager_employee_create", False)
+            )
+            if not manager_employee_create:
+                raise PermissionDenied("Your organization role cannot manage people records.")
 
     def get_serializer_context(self):
         context = super().get_serializer_context()

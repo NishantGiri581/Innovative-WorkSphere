@@ -10,7 +10,8 @@ COPY backend/requirements.txt ./requirements.txt
 RUN python -m pip install --no-cache-dir -r requirements.txt \
     && useradd --system --uid 10001 --no-create-home worksphere \
     && mkdir -p /srv/static \
-    && chown worksphere:worksphere /srv/static
+    && mkdir -p /srv/private-documents \
+    && chown worksphere:worksphere /srv/static /srv/private-documents
 
 COPY backend/ ./
 USER worksphere

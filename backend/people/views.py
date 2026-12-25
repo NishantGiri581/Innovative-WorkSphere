@@ -1,18 +1,34 @@
 from rest_framework import generics, status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.filters import SearchFilter
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from django.db import transaction
+from django.utils import timezone
 
-from people.models import Department, Employee, Team, TeamMembership
+from audit.services import record_audit_event
+from organizations.models import OrganizationMembership
+
+from people.models import Department, Employee, EmployeeLifecycleChecklist, EmployeeLifecycleChecklistItem, EmployeeLifecycleChecklistTemplate, Team, TeamMembership
 from people.permissions import (
     OrganizationScopedMixin,
     ScopedEmployeeQuerysetMixin,
     ScopedTeamQuerysetMixin,
 )
-from people.serializers import DepartmentSerializer, EmployeeSerializer, TeamMembershipSerializer, TeamSerializer
+from people.serializers import (
+    DepartmentSerializer,
+    EmployeeSerializer,
+    EmployeeLifecycleChecklistCreateSerializer,
+    EmployeeLifecycleChecklistItemUpdateSerializer,
+    EmployeeLifecycleChecklistSerializer,
+    EmployeeLifecycleChecklistTemplateSerializer,
+    EmployeeOffboardSerializer,
+    ManagerEmployeeCreateSerializer,
+    TeamMembershipSerializer,
+    TeamSerializer,
+)
 from people.services import import_employees_from_csv
 
 
@@ -32,6 +48,7 @@ class DepartmentDetailView(OrganizationScopedMixin, generics.RetrieveUpdateAPIVi
 
 class EmployeeListCreateView(ScopedEmployeeQuerysetMixin, generics.ListCreateAPIView):
     serializer_class = EmployeeSerializer
+    allow_manager_employee_create = True
     filter_backends = [SearchFilter]
     search_fields = ["employee_code", "designation", "user__email", "user__first_name", "user__last_name"]
 
@@ -46,6 +63,23 @@ class EmployeeListCreateView(ScopedEmployeeQuerysetMixin, generics.ListCreateAPI
         if department_id:
             queryset = queryset.filter(department_id=department_id)
         return queryset
+
+    def get_serializer_class(self):
+        if (
+            self.request.method == "POST"
+            and self.membership.role == "MANAGER"
+        ):
+            return ManagerEmployeeCreateSerializer
+        return self.serializer_class
+
+    def create(self, request, *args, **kwargs):
+        if self.membership.role != "MANAGER":
+            return super().create(request, *args, **kwargs)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        employee = serializer.save()
+        response_serializer = EmployeeSerializer(employee, context=self.get_serializer_context())
+        return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
 
 class EmployeeImportView(OrganizationScopedMixin, APIView):
@@ -73,6 +107,203 @@ class EmployeeDetailView(ScopedEmployeeQuerysetMixin, generics.RetrieveUpdateAPI
 
     def get_queryset(self):
         return self.get_scoped_employee_queryset()
+
+
+class EmployeeOffboardView(OrganizationScopedMixin, APIView):
+    @transaction.atomic
+    def post(self, request, organization_id, employee_id):
+        if self.membership.role not in {"COMPANY_ADMIN", "HR_ADMIN"}:
+            raise PermissionDenied("Only Company Admin and HR Admin can offboard an employee.")
+        employee = Employee.objects.select_for_update(of=("self",)).filter(
+            organization=self.organization, id=employee_id,
+        ).select_related("user", "department").first()
+        if employee is None:
+            raise NotFound("Employee not found.")
+        if employee.status == Employee.Status.INACTIVE:
+            raise ValidationError({"employee": "This employee is already offboarded."})
+        input_serializer = EmployeeOffboardSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        checklist_id = input_serializer.validated_data["checklist_id"]
+        checklist = EmployeeLifecycleChecklist.objects.filter(
+            id=checklist_id,
+            organization=self.organization,
+            employee=employee,
+            kind=EmployeeLifecycleChecklist.Kind.OFFBOARDING,
+            status=EmployeeLifecycleChecklist.Status.COMPLETED,
+        ).first()
+        if checklist is None:
+            raise ValidationError({"checklist_id": "Complete this employee's offboarding checklist before deactivating access."})
+        employee.status = Employee.Status.INACTIVE
+        employee.offboarded_at = timezone.now()
+        employee.save(update_fields=("status", "offboarded_at", "updated_at"))
+        OrganizationMembership.objects.filter(organization=self.organization, user=employee.user).update(is_active=False)
+        record_audit_event(
+            organization=self.organization,
+            actor=request.user,
+            action="employee.offboarded",
+            target_type="Employee",
+            target_id=employee.id,
+            metadata={"checklist_id": str(checklist.id)},
+        )
+        return Response(EmployeeSerializer(employee, context={
+            "request": request, "organization": self.organization, "membership": self.membership,
+        }).data)
+
+
+LIFECYCLE_TEMPLATES = {
+    EmployeeLifecycleChecklist.Kind.ONBOARDING: (
+        "Confirm role, department and manager",
+        "Provide approved organization and tool access",
+        "Share workplace policies and team documentation",
+        "Agree first-week goals and check-in date",
+    ),
+    EmployeeLifecycleChecklist.Kind.OFFBOARDING: (
+        "Confirm final working date and handover owner",
+        "Transfer open work and team responsibilities",
+        "Recover company assets and records",
+        "Schedule access review for the approved final date",
+    ),
+}
+
+
+class EmployeeLifecycleChecklistListCreateView(OrganizationScopedMixin, generics.ListCreateAPIView):
+    serializer_class = EmployeeLifecycleChecklistSerializer
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if self.membership.role not in {"COMPANY_ADMIN", "HR_ADMIN"}:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only Company Admin and HR Admin can view employee lifecycle checklists.")
+
+    def get_queryset(self):
+        queryset = EmployeeLifecycleChecklist.objects.filter(
+            organization=self.organization,
+        ).select_related("employee__user").prefetch_related("items")
+        kind = self.request.query_params.get("kind")
+        if kind:
+            if kind not in EmployeeLifecycleChecklist.Kind.values:
+                raise ValidationError({"kind": "Use ONBOARDING or OFFBOARDING."})
+            queryset = queryset.filter(kind=kind)
+        return queryset
+
+    def get_serializer_class(self):
+        return EmployeeLifecycleChecklistCreateSerializer if self.request.method == "POST" else self.serializer_class
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        employee = serializer.validated_data["employee"]
+        kind = serializer.validated_data["kind"]
+        template = serializer.validated_data.get("template")
+        checklist = EmployeeLifecycleChecklist.objects.create(
+            organization=self.organization,
+            employee=employee,
+            kind=kind,
+            created_by=request.user,
+        )
+        titles = template.checklist_titles if template else LIFECYCLE_TEMPLATES[kind]
+        EmployeeLifecycleChecklistItem.objects.bulk_create([
+            EmployeeLifecycleChecklistItem(checklist=checklist, title=title, position=index)
+            for index, title in enumerate(titles)
+        ])
+        record_audit_event(
+            organization=self.organization, actor=request.user,
+            action="employee.lifecycle_checklist_created", target_type="EmployeeLifecycleChecklist",
+            target_id=checklist.id, metadata={"kind": kind, "template_id": str(template.id) if template else None},
+        )
+        checklist = self.get_queryset().get(pk=checklist.pk)
+        return Response(EmployeeLifecycleChecklistSerializer(checklist).data, status=status.HTTP_201_CREATED)
+
+
+class EmployeeLifecycleChecklistTemplateListCreateView(OrganizationScopedMixin, generics.ListCreateAPIView):
+    serializer_class = EmployeeLifecycleChecklistTemplateSerializer
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if self.membership.role not in {"COMPANY_ADMIN", "HR_ADMIN"}:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only Company Admin and HR Admin can manage lifecycle templates.")
+
+    def get_queryset(self):
+        queryset = EmployeeLifecycleChecklistTemplate.objects.filter(organization=self.organization)
+        kind = self.request.query_params.get("kind")
+        if kind:
+            if kind not in EmployeeLifecycleChecklistTemplate.Kind.values:
+                raise ValidationError({"kind": "Use ONBOARDING or OFFBOARDING."})
+            queryset = queryset.filter(kind=kind)
+        return queryset
+
+    def perform_create(self, serializer):
+        template = serializer.save(organization=self.organization, created_by=self.request.user)
+        record_audit_event(
+            organization=self.organization, actor=self.request.user,
+            action="employee.lifecycle_template_created", target_type="EmployeeLifecycleChecklistTemplate",
+            target_id=template.id, metadata={"kind": template.kind},
+        )
+
+
+class EmployeeLifecycleChecklistTemplateDetailView(OrganizationScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = EmployeeLifecycleChecklistTemplateSerializer
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if self.membership.role not in {"COMPANY_ADMIN", "HR_ADMIN"}:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Only Company Admin and HR Admin can manage lifecycle templates.")
+
+    def get_queryset(self):
+        return EmployeeLifecycleChecklistTemplate.objects.filter(organization=self.organization)
+
+    def perform_update(self, serializer):
+        template = serializer.save()
+        record_audit_event(
+            organization=self.organization, actor=self.request.user,
+            action="employee.lifecycle_template_updated", target_type="EmployeeLifecycleChecklistTemplate",
+            target_id=template.id, metadata={"kind": template.kind},
+        )
+
+    def perform_destroy(self, instance):
+        template_id, kind = instance.id, instance.kind
+        instance.delete()
+        record_audit_event(
+            organization=self.organization, actor=self.request.user,
+            action="employee.lifecycle_template_deleted", target_type="EmployeeLifecycleChecklistTemplate",
+            target_id=template_id, metadata={"kind": kind},
+        )
+
+
+class EmployeeLifecycleChecklistItemView(OrganizationScopedMixin, APIView):
+    @transaction.atomic
+    def patch(self, request, checklist_id, item_id, *args, **kwargs):
+        checklist = EmployeeLifecycleChecklist.objects.select_for_update().filter(
+            organization=self.organization, id=checklist_id,
+        ).first()
+        if checklist is None:
+            raise NotFound("Checklist not found.")
+        item = EmployeeLifecycleChecklistItem.objects.select_for_update().filter(
+            checklist=checklist, id=item_id,
+        ).first()
+        if item is None:
+            raise NotFound("Checklist item not found.")
+        serializer = EmployeeLifecycleChecklistItemUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        is_complete = serializer.validated_data["is_complete"]
+        item.is_complete = is_complete
+        item.completed_by = request.user if is_complete else None
+        item.completed_at = timezone.now() if is_complete else None
+        item.save(update_fields=("is_complete", "completed_by", "completed_at"))
+        ready = not checklist.items.filter(is_required=True, is_complete=False).exists()
+        checklist.status = EmployeeLifecycleChecklist.Status.COMPLETED if ready else EmployeeLifecycleChecklist.Status.OPEN
+        checklist.completed_at = timezone.now() if ready else None
+        checklist.save(update_fields=("status", "completed_at"))
+        record_audit_event(
+            organization=self.organization, actor=request.user,
+            action="employee.lifecycle_checklist_item_updated", target_type="EmployeeLifecycleChecklistItem",
+            target_id=item.id, metadata={"checklist_id": str(checklist.id), "is_complete": is_complete},
+        )
+        checklist = EmployeeLifecycleChecklist.objects.select_related("employee__user").prefetch_related("items").get(pk=checklist.pk)
+        return Response(EmployeeLifecycleChecklistSerializer(checklist).data)
 
 
 class TeamListCreateView(ScopedTeamQuerysetMixin, generics.ListCreateAPIView):
