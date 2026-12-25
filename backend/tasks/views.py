@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from audit.services import record_audit_event
 from organizations.models import Organization, OrganizationMembership
+from people.permissions import managed_teams_for
 from notifications.models import Notification
 from notifications.services import create_notification
 from tasks.models import Task, TaskChecklistItem, TaskDependency, TaskTemplate
@@ -37,7 +38,7 @@ class OrganizationTaskMixin:
         if self.membership.role == OrganizationMembership.Role.EMPLOYEE:
             queryset = queryset.filter(assigned_to__user=self.request.user)
         elif self.membership.role in LEAD_ROLES:
-            queryset = queryset.filter(assigned_to__team_memberships__team__manager__user=self.request.user).distinct()
+            queryset = queryset.filter(assigned_to__team_memberships__team__in=managed_teams_for(self.request.user)).distinct()
         return queryset
 
 
@@ -90,7 +91,7 @@ class TaskTemplateMixin(OrganizationTaskMixin):
     def scoped_templates(self):
         templates = TaskTemplate.objects.filter(team__organization=self.organization).select_related("team", "created_by").prefetch_related("checklist_items")
         if self.membership.role in LEAD_ROLES:
-            templates = templates.filter(team__manager__user=self.request.user)
+            templates = templates.filter(team__in=managed_teams_for(self.request.user))
         return templates
 
 

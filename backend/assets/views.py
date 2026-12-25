@@ -6,6 +6,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from assets.models import Asset
 from assets.serializers import AssetSerializer
 from organizations.models import Organization, OrganizationMembership
+from people.permissions import managed_teams_for
 
 
 MANAGEMENT_ROLES = {OrganizationMembership.Role.COMPANY_ADMIN, OrganizationMembership.Role.HR_ADMIN}
@@ -26,7 +27,7 @@ class AssetScopeMixin:
         if self.membership.role in MANAGEMENT_ROLES:
             return assets
         if self.membership.role in TEAM_ROLES:
-            return assets.filter(team__manager__user=self.request.user)
+            return assets.filter(team__in=managed_teams_for(self.request.user))
         return assets.filter(assigned_to__user=self.request.user)
 
     def get_serializer_context(self):

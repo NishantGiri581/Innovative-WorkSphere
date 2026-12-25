@@ -17,6 +17,7 @@ from attendance.services import clock_in, clock_out
 from attendance.models import AttendanceRecord, OrganizationHoliday, ShiftAssignment
 from organizations.models import Organization, OrganizationMembership
 from people.models import Employee
+from people.permissions import managed_teams_for
 from rest_framework.exceptions import NotFound
 
 
@@ -44,7 +45,7 @@ class AttendanceMixin:
         if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
             return records.filter(
                 Q(employee__user=self.request.user)
-                | Q(employee__team_memberships__team__manager__user=self.request.user)
+                | Q(employee__team_memberships__team__in=managed_teams_for(self.request.user))
             ).distinct()
         return records
 
@@ -87,7 +88,7 @@ class TimesheetMixin(AttendanceMixin):
         elif role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
             queryset = queryset.filter(
                 Q(employee__user=self.request.user)
-                | Q(employee__team_memberships__team__manager__user=self.request.user)
+                | Q(employee__team_memberships__team__in=managed_teams_for(self.request.user))
             ).distinct()
         return queryset
 
@@ -141,7 +142,7 @@ class TimesheetTransitionView(TimesheetMixin, APIView):
         if action in ("approve", "reject"):
             if timesheet.employee.user_id == request.user.id or self.membership.role not in (OrganizationMembership.Role.COMPANY_ADMIN, OrganizationMembership.Role.HR_ADMIN, OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
                 raise PermissionDenied("You cannot review this timesheet.")
-            if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not timesheet.employee.team_memberships.filter(team__manager__user=request.user).exists():
+            if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not timesheet.employee.team_memberships.filter(team__in=managed_teams_for(request.user)).exists():
                 raise PermissionDenied("You can review timesheets only for your managed teams.")
             comment = request.data.get("comment", "")
             if not isinstance(comment, str) or len(comment) > 2000:
@@ -243,7 +244,7 @@ class AttendanceMonthlySummaryView(AttendanceMixin, APIView):
             visible_employees = visible_employees.filter(user=request.user)
         elif self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
             visible_employees = visible_employees.filter(
-                Q(user=request.user) | Q(team_memberships__team__manager__user=request.user)
+                Q(user=request.user) | Q(team_memberships__team__in=managed_teams_for(request.user))
             ).distinct()
         assignments = ShiftAssignment.objects.filter(
             organization=self.organization,

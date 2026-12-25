@@ -137,15 +137,16 @@ class OrganizationMembershipSerializer(serializers.Serializer):
 
 
 class OrganizationInvitationSerializer(serializers.ModelSerializer):
-    team_id = serializers.UUIDField(source="team.id", read_only=True)
+    team_id = serializers.UUIDField(source="team.id", read_only=True, allow_null=True)
     team_name = serializers.CharField(source="team.name", read_only=True, allow_null=True)
     status = serializers.SerializerMethodField()
+    invitation_url = serializers.SerializerMethodField()
 
     class Meta:
         model = OrganizationInvitation
         fields = (
             "id", "email", "role", "team_id", "team_name", "designation", "status", "expires_at",
-            "accepted_at", "cancelled_at", "send_count", "created_at",
+            "accepted_at", "cancelled_at", "send_count", "created_at", "invitation_url",
         )
         read_only_fields = fields
 
@@ -157,6 +158,9 @@ class OrganizationInvitationSerializer(serializers.ModelSerializer):
         if invitation.expires_at <= timezone.now():
             return "EXPIRED"
         return "PENDING"
+
+    def get_invitation_url(self, invitation):
+        return getattr(invitation, "invitation_url", None)
 
 
 class OrganizationInvitationCreateSerializer(serializers.Serializer):
@@ -173,11 +177,19 @@ class OrganizationInvitationCreateSerializer(serializers.Serializer):
         membership = view.membership
         role = attrs["role"]
         team_id = attrs.get("team_id")
-        if membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD}:
-            if role != OrganizationMembership.Role.EMPLOYEE:
-                raise serializers.ValidationError({"role": "Managers can invite employees only."})
-            if not team_id:
-                raise serializers.ValidationError({"team_id": "Choose one of your managed teams."})
+        if membership.role == OrganizationMembership.Role.MANAGER and role not in {
+            OrganizationMembership.Role.HR_ADMIN,
+            OrganizationMembership.Role.TEAM_LEAD,
+            OrganizationMembership.Role.EMPLOYEE,
+        }:
+            raise serializers.ValidationError({"role": "Managers can invite HR admins, team leads, and employees."})
+        if membership.role == OrganizationMembership.Role.TEAM_LEAD and role != OrganizationMembership.Role.EMPLOYEE:
+            raise serializers.ValidationError({"role": "Team leads can invite employees only."})
+        if membership.role == OrganizationMembership.Role.HR_ADMIN and role in {
+            OrganizationMembership.Role.COMPANY_ADMIN,
+            OrganizationMembership.Role.MANAGER,
+        }:
+            raise serializers.ValidationError({"role": "Only a company admin can invite company admins or managers."})
         if (
             membership.role == OrganizationMembership.Role.HR_ADMIN
             and role == OrganizationMembership.Role.COMPANY_ADMIN
@@ -185,12 +197,25 @@ class OrganizationInvitationCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError({"role": "Only a company admin can invite another company admin."})
 
         team = None
+        team_required = role in {
+            OrganizationMembership.Role.MANAGER,
+            OrganizationMembership.Role.TEAM_LEAD,
+            OrganizationMembership.Role.EMPLOYEE,
+        }
+        if team_required and not team_id:
+            raise serializers.ValidationError({"team_id": "Choose a team for this role."})
+        if role in {OrganizationMembership.Role.HR_ADMIN, OrganizationMembership.Role.COMPANY_ADMIN} and team_id:
+            raise serializers.ValidationError({"team_id": "Organization administrators do not use a team assignment."})
         if team_id:
             team = Team.objects.filter(id=team_id, organization=view.organization).select_related("manager").first()
             if team is None:
                 raise serializers.ValidationError({"team_id": "Choose a team in this organization."})
-            if membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD} and team.manager_id != view.manager_employee_id:
+            if membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD} and team.id not in view.managed_team_ids:
                 raise serializers.ValidationError({"team_id": "Choose one of your managed teams."})
+            if role == OrganizationMembership.Role.MANAGER and team.manager_id:
+                raise serializers.ValidationError({"team_id": "Choose a team without a manager."})
+            if role == OrganizationMembership.Role.TEAM_LEAD and team.team_lead_id:
+                raise serializers.ValidationError({"team_id": "This team already has a team lead."})
         attrs["team"] = team
         return attrs
 

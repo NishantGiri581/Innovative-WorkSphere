@@ -358,11 +358,17 @@ class TeamSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
+    team_lead_id = serializers.PrimaryKeyRelatedField(
+        source="team_lead",
+        queryset=Employee.objects.none(),
+        required=False,
+        allow_null=True,
+    )
 
     class Meta:
         model = Team
-        fields = ("id", "name", "department_id", "manager_id", "created_at")
-        read_only_fields = ("id", "created_at")
+        fields = ("id", "name", "department_id", "manager_id", "team_lead_id", "created_at")
+        read_only_fields = ("id", "team_lead_id", "created_at")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

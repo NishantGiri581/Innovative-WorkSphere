@@ -16,6 +16,7 @@ from people.permissions import (
     OrganizationScopedMixin,
     ScopedEmployeeQuerysetMixin,
     ScopedTeamQuerysetMixin,
+    managed_teams_for,
 )
 from people.serializers import (
     DepartmentSerializer,
@@ -334,9 +335,7 @@ class TeamMemberListCreateView(OrganizationScopedMixin, generics.ListCreateAPIVi
         queryset = TeamMembership.objects.filter(team=self.team).select_related("employee", "employee__user")
         if self.membership.role == "EMPLOYEE":
             return queryset.filter(employee__user=self.request.user)
-        if self.membership.role in {"MANAGER", "TEAM_LEAD"} and (
-            self.team.manager_id is None or self.team.manager.user_id != self.request.user.id
-        ):
+        if self.membership.role in {"MANAGER", "TEAM_LEAD"} and not managed_teams_for(self.request.user).filter(id=self.team.id).exists():
             return queryset.none()
         return queryset
 

@@ -140,6 +140,13 @@ class Team(models.Model):
         null=True,
         blank=True,
     )
+    team_lead = models.ForeignKey(
+        Employee,
+        on_delete=models.PROTECT,
+        related_name="lead_teams",
+        null=True,
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

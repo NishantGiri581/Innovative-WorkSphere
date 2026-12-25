@@ -1,4 +1,5 @@
 from rest_framework.exceptions import NotFound, PermissionDenied
+from django.db.models import Q
 
 from organizations.models import Organization, OrganizationMembership
 from people.models import Employee, Team
@@ -8,6 +9,11 @@ MANAGEMENT_ROLES = {
     OrganizationMembership.Role.COMPANY_ADMIN,
     OrganizationMembership.Role.HR_ADMIN,
 }
+
+
+def managed_teams_for(user):
+    """Teams overseen by a manager or an explicitly assigned team lead."""
+    return Team.objects.filter(Q(manager__user=user) | Q(team_lead__user=user)).distinct()
 
 
 class OrganizationScopedMixin:
@@ -48,7 +54,7 @@ class ScopedEmployeeQuerysetMixin(OrganizationScopedMixin):
             OrganizationMembership.Role.MANAGER,
             OrganizationMembership.Role.TEAM_LEAD,
         }:
-            return queryset.filter(team_memberships__team__manager__user=self.request.user).distinct()
+            return queryset.filter(team_memberships__team__in=managed_teams_for(self.request.user)).distinct()
         return queryset
 
 
@@ -61,5 +67,5 @@ class ScopedTeamQuerysetMixin(OrganizationScopedMixin):
             OrganizationMembership.Role.MANAGER,
             OrganizationMembership.Role.TEAM_LEAD,
         }:
-            return queryset.filter(manager__user=self.request.user)
+            return queryset.filter(id__in=managed_teams_for(self.request.user).values("id"))
         return queryset

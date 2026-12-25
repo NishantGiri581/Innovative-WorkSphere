@@ -34,9 +34,9 @@ def dispatch_due_helpdesk_sla_reminders(*, now=None):
 
     created_count = 0
     for ticket in due_tickets.iterator(chunk_size=200):
-        team_manager_ids = TeamMembership.objects.filter(
-            employee=ticket.requester
-        ).values_list("team__manager__user_id", flat=True)
+        memberships = TeamMembership.objects.filter(employee=ticket.requester)
+        team_manager_ids = set(memberships.exclude(team__manager__user_id__isnull=True).values_list("team__manager__user_id", flat=True))
+        team_manager_ids.update(memberships.exclude(team__team_lead__user_id__isnull=True).values_list("team__team_lead__user_id", flat=True))
         recipients = OrganizationMembership.objects.filter(
             organization=ticket.organization,
             is_active=True,

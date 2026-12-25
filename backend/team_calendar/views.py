@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 
 from audit.services import record_audit_event
 from organizations.models import Organization, OrganizationMembership
+from people.permissions import managed_teams_for
 from team_calendar.models import CalendarFeedToken, TeamCalendarEvent
 from team_calendar.serializers import TeamCalendarEventSerializer
 
@@ -53,7 +54,7 @@ class TeamCalendarMixin:
         if self.membership.role == OrganizationMembership.Role.EMPLOYEE:
             return events.filter(team__memberships__employee__user=self.request.user).distinct()
         if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
-            return events.filter(team__manager__user=self.request.user)
+            return events.filter(team__in=managed_teams_for(self.request.user))
         return events
 
 
@@ -164,7 +165,7 @@ class CalendarSubscriptionFeedView(APIView):
         if membership.role == OrganizationMembership.Role.EMPLOYEE:
             events = events.filter(team__memberships__employee__user=feed.user).distinct()
         elif membership.role in TEAM_ROLES:
-            events = events.filter(team__manager__user=feed.user)
+            events = events.filter(team__in=managed_teams_for(feed.user))
         events = events.filter(Q(starts_at__gte=current) | Q(repeats_weekly=True, recurrence_until__gte=timezone.localdate())).order_by("starts_at")
         lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WorkSphere//Team Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"]
         for event in events:

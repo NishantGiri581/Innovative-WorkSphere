@@ -10,6 +10,7 @@ from attendance.correction_serializers import AttendanceCorrectionInputSerialize
 from attendance.correction_services import create_attendance_correction, transition_attendance_correction
 from attendance.models import AttendanceCorrectionRequest
 from organizations.models import Organization, OrganizationMembership
+from people.permissions import managed_teams_for
 
 
 class AttendanceCorrectionMixin:
@@ -27,7 +28,7 @@ class AttendanceCorrectionMixin:
         if self.membership.role == OrganizationMembership.Role.EMPLOYEE:
             return qs.filter(attendance_record__employee__user=self.request.user)
         if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
-            return qs.filter(Q(attendance_record__employee__user=self.request.user) | Q(attendance_record__employee__team_memberships__team__manager__user=self.request.user)).distinct()
+            return qs.filter(Q(attendance_record__employee__user=self.request.user) | Q(attendance_record__employee__team_memberships__team__in=managed_teams_for(self.request.user))).distinct()
         return qs
 
     def get_serializer_context(self):
@@ -55,7 +56,7 @@ class AttendanceCorrectionActionView(AttendanceCorrectionMixin, APIView):
         if action in ("approve", "reject"):
             if correction.attendance_record.employee.user_id == request.user.id or self.membership.role == OrganizationMembership.Role.EMPLOYEE:
                 raise PermissionDenied("Employees cannot approve attendance corrections.")
-            if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not correction.attendance_record.employee.team_memberships.filter(team__manager__user=request.user).exists():
+            if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not correction.attendance_record.employee.team_memberships.filter(team__in=managed_teams_for(request.user)).exists():
                 raise PermissionDenied("You can review corrections only for managed-team employees.")
             comment = request.data.get("comment", "")
             if not isinstance(comment, str) or len(comment) > 2000:

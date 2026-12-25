@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.db.models.functions import TruncDate
 
 from organizations.models import OrganizationMembership
+from people.permissions import managed_teams_for
 from people.models import Employee
 from tasks.models import Task, TaskTransition
 
@@ -22,7 +23,7 @@ def scoped_employees(*, organization, membership, user):
     if membership.role in MANAGEMENT_ROLES:
         return employees
     if membership.role in TEAM_ROLES:
-        return employees.filter(team_memberships__team__manager__user=user).distinct()
+        return employees.filter(team_memberships__team__in=managed_teams_for(user)).distinct()
     return employees.filter(user=user)
 
 

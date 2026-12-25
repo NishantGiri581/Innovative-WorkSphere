@@ -10,6 +10,7 @@ from attendance.models import ShiftAssignment, ShiftPattern
 from attendance.shift_serializers import ShiftAssignmentInputSerializer, ShiftAssignmentSerializer, ShiftPatternSerializer
 from audit.services import record_audit_event
 from organizations.models import Organization, OrganizationMembership
+from people.permissions import managed_teams_for
 
 
 class ShiftScopeMixin:
@@ -67,7 +68,7 @@ class ShiftAssignmentListCreateView(ShiftScopeMixin, APIView):
         if role == OrganizationMembership.Role.EMPLOYEE:
             return qs.filter(employee__user=self.request.user)
         if role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
-            return qs.filter(Q(employee__user=self.request.user) | Q(employee__team_memberships__team__manager__user=self.request.user)).distinct()
+            return qs.filter(Q(employee__user=self.request.user) | Q(employee__team_memberships__team__in=managed_teams_for(self.request.user))).distinct()
         return qs
 
     def get(self, request, organization_id):
@@ -80,7 +81,7 @@ class ShiftAssignmentListCreateView(ShiftScopeMixin, APIView):
         serializer = ShiftAssignmentInputSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not values["employee"].team_memberships.filter(team__manager__user=request.user).exists():
+        if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not values["employee"].team_memberships.filter(team__in=managed_teams_for(request.user)).exists():
             raise ValidationError({"employee_id": "You can assign shifts only to employees in your managed teams."})
         assignment = ShiftAssignment.objects.create(organization=self.organization, employee=values["employee"], shift_pattern=values["shift_pattern"], effective_from=values["effective_from"], effective_to=values.get("effective_to"), assigned_by=request.user)
         record_audit_event(organization=self.organization, actor=request.user, action="shift.assigned", target_type="ShiftAssignment", target_id=assignment.id, metadata={"employee_id": str(assignment.employee_id), "shift_pattern_id": str(assignment.shift_pattern_id)})

@@ -39,6 +39,7 @@ def _send_invitation(invitation, token):
         recipient_list=[invitation.email],
         fail_silently=False,
     )
+    invitation.invitation_url = invitation_url
 
 
 @transaction.atomic
@@ -197,6 +198,12 @@ def accept_invitation(*, token, password=None):
     )
     if invitation.team_id:
         TeamMembership.objects.create(team=invitation.team, employee=employee)
+        if invitation.role == OrganizationMembership.Role.MANAGER:
+            invitation.team.manager = employee
+            invitation.team.save(update_fields=("manager", "updated_at"))
+        elif invitation.role == OrganizationMembership.Role.TEAM_LEAD:
+            invitation.team.team_lead = employee
+            invitation.team.save(update_fields=("team_lead", "updated_at"))
 
     record_audit_event(
         organization=invitation.organization,

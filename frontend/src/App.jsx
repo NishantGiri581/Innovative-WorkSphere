@@ -940,8 +940,8 @@ export default function App() {
     try {
       const invitation = await createInvitation(session.access, organization.id, values)
       setWorkspace(current => ({ ...current, invitations: [invitation, ...(current.invitations || [])] }))
-      setSuccess(`Invitation sent to ${invitation.email}.`)
-      return true
+      setSuccess(`Access invitation created for ${invitation.email}. Share the secure link below.`)
+      return invitation
     } catch (reason) {
       setError(reason.message)
       return false
@@ -965,7 +965,8 @@ export default function App() {
     try {
       const resent = await resendInvitation(session.access, organization.id, invitation.id)
       setWorkspace(current => ({ ...current, invitations: current.invitations.map(item => item.id === invitation.id ? resent : item) }))
-      setSuccess(`Invitation resent to ${invitation.email}.`)
+      setSuccess(`A fresh invitation link is ready for ${invitation.email}.`)
+      return resent
     } catch (reason) { setError(reason.message) }
     finally { setBusy(false) }
   }

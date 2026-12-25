@@ -10,6 +10,7 @@ from automation.models import AutomationExecution, AutomationRule
 from automation.serializers import AutomationExecutionSerializer, AutomationRuleSerializer
 from automation.services import retry_execution
 from organizations.models import Organization, OrganizationMembership
+from people.permissions import managed_teams_for
 from tasks.services import LEAD_ROLES, MANAGER_ROLES
 
 
@@ -38,7 +39,7 @@ class AutomationScopeMixin:
     def scoped_rules(self):
         rules = AutomationRule.objects.filter(organization=self.organization, is_archived=False).select_related("team", "created_by")
         if self.membership.role in LEAD_ROLES:
-            rules = rules.filter(team__manager__user=self.request.user)
+            rules = rules.filter(team__in=managed_teams_for(self.request.user))
         return rules
 
 
@@ -94,7 +95,7 @@ class AutomationExecutionListView(AutomationScopeMixin, generics.ListAPIView):
     def get_queryset(self):
         executions = AutomationExecution.objects.filter(rule__organization=self.organization).select_related("rule", "task")
         if self.membership.role in LEAD_ROLES:
-            executions = executions.filter(rule__team__manager__user=self.request.user)
+            executions = executions.filter(rule__team__in=managed_teams_for(self.request.user))
         return executions
 
 
@@ -109,9 +110,7 @@ class AutomationExecutionRetryView(AutomationScopeMixin, APIView):
         )
         if self.membership.role in LEAD_ROLES and execution.rule.team_id is None:
             raise NotFound("Automation execution not found.")
-        if self.membership.role in LEAD_ROLES and (
-            execution.rule.team.manager_id is None or execution.rule.team.manager.user_id != request.user.id
-        ):
+        if self.membership.role in LEAD_ROLES and not managed_teams_for(request.user).filter(id=execution.rule.team_id).exists():
             raise NotFound("Automation execution not found.")
         if not execution.rule.is_enabled or execution.rule.is_archived:
             raise ValidationError({"rule": "Enable the rule before retrying a failed execution."})

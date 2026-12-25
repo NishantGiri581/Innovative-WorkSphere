@@ -4,6 +4,7 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from audit.services import record_audit_event
 from organizations.models import OrganizationMembership
 from people.models import Employee, TeamMembership
+from people.permissions import managed_teams_for
 from notifications.models import Notification
 from notifications.services import create_notification
 from tasks.models import Task, TaskSubmission, TaskTransition
@@ -25,7 +26,7 @@ def can_manage_task(user, membership, task):
         return True
     if membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD}:
         return TeamMembership.objects.filter(
-            employee=task.assigned_to, team__manager__user=user, team__organization=task.organization
+            employee=task.assigned_to, team__in=managed_teams_for(user).filter(organization=task.organization)
         ).exists()
     return False
 
@@ -36,9 +37,15 @@ def responsible_manager_ids(task, organization):
         is_active=True,
         role__in=(OrganizationMembership.Role.COMPANY_ADMIN, OrganizationMembership.Role.HR_ADMIN),
     ).values_list("user_id", flat=True))
+    team_ids = TeamMembership.objects.filter(
+        employee=task.assigned_to, team__organization=organization
+    ).values_list("team_id", flat=True)
     manager_ids.update(TeamMembership.objects.filter(
-        employee=task.assigned_to, team__organization=organization, team__manager__isnull=False
+        employee=task.assigned_to, team_id__in=team_ids, team__manager__isnull=False
     ).values_list("team__manager__user_id", flat=True))
+    manager_ids.update(TeamMembership.objects.filter(
+        employee=task.assigned_to, team_id__in=team_ids, team__team_lead__isnull=False
+    ).values_list("team__team_lead__user_id", flat=True))
     creator_is_lead = OrganizationMembership.objects.filter(
         organization=organization, user_id=task.created_by_id, is_active=True, role__in=LEAD_ROLES
     ).exists()

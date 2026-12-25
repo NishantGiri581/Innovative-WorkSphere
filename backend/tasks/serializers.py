@@ -4,6 +4,7 @@ from rest_framework import serializers
 from audit.services import record_audit_event
 from organizations.models import OrganizationMembership
 from people.models import Employee, Team, TeamMembership
+from people.permissions import managed_teams_for
 from projects.models import Project
 from tasks.models import Task, TaskChecklistItem, TaskDependency, TaskSubmission, TaskTemplate, TaskTemplateChecklistItem, TaskTransition
 
@@ -36,7 +37,7 @@ class TaskTemplateSerializer(serializers.ModelSerializer):
         membership = self.context["membership"]
         teams = Team.objects.filter(organization=self.context["organization"])
         if membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
-            teams = teams.filter(manager__user=membership.user)
+            teams = teams.filter(id__in=managed_teams_for(membership.user).values("id"))
         self.fields["team_id"].queryset = teams
 
     def validate_name(self, value):
@@ -117,7 +118,7 @@ class TaskDependencySerializer(serializers.ModelSerializer):
         if organization and membership:
             queryset = Task.objects.filter(organization=organization)
             if membership.role in ("MANAGER", "TEAM_LEAD"):
-                queryset = queryset.filter(assigned_to__team_memberships__team__manager__user=membership.user).distinct()
+                queryset = queryset.filter(assigned_to__team_memberships__team__in=managed_teams_for(membership.user)).distinct()
             self.fields["depends_on_id"].queryset = queryset
 
     def validate(self, attrs):
@@ -210,13 +211,13 @@ class TaskSerializer(serializers.ModelSerializer):
         queryset = Employee.objects.filter(organization=org, status=Employee.Status.ACTIVE)
         membership = self.context["membership"]
         if membership.role in ("MANAGER", "TEAM_LEAD"):
-            queryset = queryset.filter(team_memberships__team__manager__user=membership.user).distinct()
+            queryset = queryset.filter(team_memberships__team__in=managed_teams_for(membership.user)).distinct()
         self.fields["assigned_to_id"].queryset = queryset
         projects = Project.objects.filter(team__organization=org)
         templates = TaskTemplate.objects.filter(team__organization=org)
         if membership.role in ("MANAGER", "TEAM_LEAD"):
-            projects = projects.filter(team__manager__user=membership.user)
-            templates = templates.filter(team__manager__user=membership.user)
+            projects = projects.filter(team__in=managed_teams_for(membership.user))
+            templates = templates.filter(team__in=managed_teams_for(membership.user))
         self.fields["project_id"].queryset = projects
         self.fields["template_id"].queryset = templates
 

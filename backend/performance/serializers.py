@@ -4,6 +4,7 @@ from rest_framework import serializers
 from audit.services import record_audit_event
 from organizations.models import OrganizationMembership
 from people.models import Employee
+from people.permissions import managed_teams_for
 from performance.models import PerformanceGoal, PerformanceReview
 
 
@@ -49,7 +50,7 @@ class PerformanceReviewSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         membership = self.context["membership"]
         employee = validated_data["employee"]
-        if membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not employee.team_memberships.filter(team__manager__user=membership.user).exists():
+        if membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not employee.team_memberships.filter(team__in=managed_teams_for(membership.user)).exists():
             raise serializers.ValidationError({"employee_id": "Choose an employee in a team you manage."})
         review = PerformanceReview.objects.create(
             organization=self.context["organization"], reviewer=self.context["request"].user, **validated_data
@@ -89,7 +90,7 @@ class PerformanceGoalSerializer(serializers.ModelSerializer):
         employee = attrs.get("employee", getattr(self.instance, "employee", None))
         if employee and membership.role == OrganizationMembership.Role.EMPLOYEE and employee.user_id != membership.user_id:
             raise serializers.ValidationError({"employee_id": "Employees can manage goals only for themselves."})
-        if employee and membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and employee.user_id != membership.user_id and not employee.team_memberships.filter(team__manager__user=membership.user).exists():
+        if employee and membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and employee.user_id != membership.user_id and not employee.team_memberships.filter(team__in=managed_teams_for(membership.user)).exists():
             raise serializers.ValidationError({"employee_id": "Choose an employee in a team you manage."})
         if attrs.get("progress") == 100:
             attrs["status"] = PerformanceGoal.Status.COMPLETED
@@ -102,7 +103,7 @@ class PerformanceGoalSerializer(serializers.ModelSerializer):
             if employee.user_id != membership.user_id:
                 raise serializers.ValidationError({"employee_id": "Employees can create goals only for themselves."})
         elif membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and employee.user_id != membership.user_id:
-            if not employee.team_memberships.filter(team__manager__user=membership.user).exists():
+            if not employee.team_memberships.filter(team__in=managed_teams_for(membership.user)).exists():
                 raise serializers.ValidationError({"employee_id": "Choose an employee in a team you manage."})
         goal = PerformanceGoal.objects.create(organization=self.context["organization"], created_by=self.context["request"].user, **validated_data)
         record_audit_event(organization=goal.organization, actor=goal.created_by, action="performance.goal_created", target_type="PerformanceGoal", target_id=goal.id, metadata={"employee_id": str(employee.id)})

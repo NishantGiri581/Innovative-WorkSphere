@@ -4,6 +4,7 @@ from rest_framework import serializers
 from assets.models import Asset
 from audit.services import record_audit_event
 from organizations.models import OrganizationMembership
+from people.permissions import managed_teams_for
 from people.models import Employee, Team, TeamMembership
 
 
@@ -37,7 +38,7 @@ class AssetSerializer(serializers.ModelSerializer):
         except Team.DoesNotExist:
             raise serializers.ValidationError({"team_id": "Choose a team in this organization."}) from None
         if membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD}:
-            if not team.manager_id or team.manager.user_id != self.context["request"].user.id:
+            if not managed_teams_for(self.context["request"].user).filter(id=team.id).exists():
                 raise serializers.ValidationError({"team_id": "You can manage assets only for your teams."})
         self._team = team
         self._employee = None

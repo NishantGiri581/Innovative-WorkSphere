@@ -6,7 +6,7 @@
 |---|---:|---:|---:|---:|---:|
 | Create/list/retrieve own organizations through membership | Yes | Yes | Yes | Yes | Yes |
 | Add/update organization memberships | Yes | Yes | No | No | No |
-| Send/cancel/resend employee invitations | Organization roles; can invite Company Admin | Organization roles except Company Admin | Employees only on managed teams | Employees only on managed teams | No |
+| Send/cancel/resend invitations | All organization roles | HR Admin, Team Lead, Employee; not Company Admin or Manager | HR Admin, Team Lead, Employee; HR Admin receives organization-wide access | Employees on assigned teams | No |
 | Manage department records | Yes | Yes | No | No | No |
 | Create/update teams and team membership | Yes | Yes | No | No | No |
 | Read organization employee directory | Yes | Yes | Managed teams | Managed teams | Own profile only |
@@ -58,5 +58,5 @@
 
 - Roles are fixed `OrganizationMembership.Role` choices, not an extensible permission table.
 - There is no platform super-admin, auditor or department head role.
-- Team Leaders share manager-scoped team visibility/assignment/review logic for current task APIs; no delegated custom permission configuration exists.
+- Team Leads use an explicit team assignment separate from the team manager and receive scope for that assigned team.
 - Performance review narratives are private to organization HR/Admin, managed-team management and the reviewed employee after a review is shared. Review text is excluded from audit metadata.

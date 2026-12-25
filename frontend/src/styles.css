@@ -354,6 +354,12 @@ td { border-top: 1px solid #edf0ed; padding: .75rem 1rem; color: #59665f; font-s
 .automation-rule-title h3 { margin: 0; color: var(--ink); font-size: .82rem; }
 .automation-rule-card small { color: var(--muted); font-size: .7rem; }
 .automation-rule-actions { flex: 0 0 auto; }
+.invitation-share-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; margin-top: 1rem; padding: 1rem; border: 1px solid #b8d5c2; border-radius: .75rem; background: #f2f8f3; }
+.invitation-share-card h2 { margin: .2rem 0; font-size: 1rem; }
+.invitation-share-card p:not(.eyebrow) { margin: .25rem 0 0; color: var(--muted); font-size: .8rem; line-height: 1.45; }
+.invitation-share-actions { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.invitation-share-actions input { flex: 1 1 auto; min-width: 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .45rem; background: #fff; font-size: .78rem; }
+.role-access-note { grid-column: 1 / -1; margin: -.25rem 0 0; padding: .7rem .8rem; border-left: 3px solid var(--accent); background: var(--surface-soft); color: var(--muted); font-size: .8rem; line-height: 1.45; }
 
 @media (max-width: 760px) {
   .attendance-clock-card, .attendance-history > ul > li { align-items: flex-start; flex-direction: column; }

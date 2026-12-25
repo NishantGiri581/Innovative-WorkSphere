@@ -1059,6 +1059,7 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
   const [invitationTeam, setInvitationTeam] = useState('')
   const [invitationRole, setInvitationRole] = useState('EMPLOYEE')
   const [invitationDesignation, setInvitationDesignation] = useState('')
+  const [createdInvitation, setCreatedInvitation] = useState(null)
   const [lifecycleEmployee, setLifecycleEmployee] = useState('')
   const [lifecycleKind, setLifecycleKind] = useState('ONBOARDING')
   const [lifecycleTemplateId, setLifecycleTemplateId] = useState('')
@@ -1068,6 +1069,19 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
   const [printingEmployeeId, setPrintingEmployeeId] = useState('')
   const canCreate = adminRoles.has(role)
   const isManager = role === 'MANAGER'
+  const invitationRoles = adminRoles.has(role)
+    ? [
+      { value: 'EMPLOYEE', label: 'Employee' },
+      ...(role === 'COMPANY_ADMIN' ? [{ value: 'MANAGER', label: 'Manager' }] : []),
+      { value: 'TEAM_LEAD', label: 'Team lead' },
+      ...(role === 'COMPANY_ADMIN' || role === 'HR_ADMIN' ? [{ value: 'HR_ADMIN', label: 'HR admin' }] : []),
+      ...(role === 'COMPANY_ADMIN' ? [{ value: 'COMPANY_ADMIN', label: 'Company admin' }] : []),
+    ]
+    : role === 'MANAGER'
+      ? [{ value: 'HR_ADMIN', label: 'HR admin' }, { value: 'TEAM_LEAD', label: 'Team lead' }, { value: 'EMPLOYEE', label: 'Employee' }]
+      : [{ value: 'EMPLOYEE', label: 'Employee' }]
+  const invitationNeedsTeam = ['MANAGER', 'TEAM_LEAD', 'EMPLOYEE'].includes(invitationRole)
+  const invitationTeams = teams.filter(team => invitationRole === 'MANAGER' ? !team.manager_id : invitationRole === 'TEAM_LEAD' ? !team.team_lead_id : true)
   const canAddEmployees = canCreate || isManager
   const profiled = new Set(employees.map(employee => employee.user_id))
   const availableAccounts = memberships.filter(member => member.is_active && member.role === 'EMPLOYEE' && !profiled.has(member.user_id))
@@ -1106,26 +1120,26 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
       {teams.length > 1 && <label>Managed team<select aria-label="Employee managed team" value={employeeTeam} onChange={event => setEmployeeTeam(event.target.value)} required><option value="">Choose a managed team</option>{teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
       <button className="button button-primary" disabled={busy || !teams.length || (teams.length > 1 && !employeeTeam)}>Add employee</button>
     </form></details>}
-    <details className="create-panel invitation-panel"><summary><span className="create-plus">+</span><span><strong>Invite employee</strong><small>Send a secure, single-use email invitation that expires in seven days.</small></span></summary>
+    <details className="create-panel invitation-panel"><summary><span className="create-plus">+</span><span><strong>Create role access</strong><small>Invite a person to this organization with access that matches their role.</small></span></summary>
       <form className="create-form" onSubmit={async event => {
         event.preventDefault()
         const saved = await onInvite({ email: invitationEmail.trim(), role: invitationRole, team_id: invitationTeam || null, designation: invitationDesignation.trim() })
-        if (saved) { setInvitationEmail(''); setInvitationDesignation(''); if (!adminRoles.has(role)) setInvitationTeam('') }
+        if (saved) { setCreatedInvitation(saved); setInvitationEmail(''); setInvitationDesignation(''); if (!adminRoles.has(role)) setInvitationTeam('') }
       }}>
         <label>Invitation email<input aria-label="Invitation email" type="email" value={invitationEmail} onChange={event => setInvitationEmail(event.target.value)} required /></label>
-        <label>Invitation role<select aria-label="Invitation role" value={invitationRole} onChange={event => setInvitationRole(event.target.value)}>
-          <option value="EMPLOYEE">Employee</option>
-          {adminRoles.has(role) && <><option value="MANAGER">Manager</option><option value="TEAM_LEAD">Team lead</option><option value="HR_ADMIN">HR admin</option></>}
-          {role === 'COMPANY_ADMIN' && <option value="COMPANY_ADMIN">Company admin</option>}
+        <label>Invitation role<select aria-label="Invitation role" value={invitationRole} onChange={event => { setInvitationRole(event.target.value); setCreatedInvitation(null); if (!['MANAGER', 'TEAM_LEAD', 'EMPLOYEE'].includes(event.target.value)) setInvitationTeam('') }}>
+          {invitationRoles.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select></label>
-        <label>Invitation team<select aria-label="Invitation team" required={['MANAGER', 'TEAM_LEAD'].includes(role) && !adminRoles.has(role)} value={invitationTeam} onChange={event => setInvitationTeam(event.target.value)}><option value="">{adminRoles.has(role) ? 'No team selected' : 'Choose your managed team'}</option>{teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
+        {invitationRole === 'HR_ADMIN' && <p className="role-access-note">HR Admin has organization-wide access to employee records and HR workflows.</p>}
+        <label>Invitation team<select aria-label="Invitation team" required={invitationNeedsTeam} value={invitationTeam} onChange={event => setInvitationTeam(event.target.value)}><option value="">{invitationNeedsTeam ? 'Choose a team' : 'No team needed for this role'}</option>{invitationTeams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
         <label>Invitation designation<input aria-label="Invitation designation" value={invitationDesignation} onChange={event => setInvitationDesignation(event.target.value)} /></label>
-        <button className="button button-primary" disabled={busy || !invitationEmail.trim() || (['MANAGER', 'TEAM_LEAD'].includes(role) && !adminRoles.has(role) && !invitationTeam)}>Send invitation</button>
+        <button className="button button-primary" disabled={busy || !invitationEmail.trim() || (invitationNeedsTeam && !invitationTeam) || (invitationRole === 'MANAGER' && !invitationTeams.length) || (invitationRole === 'TEAM_LEAD' && !invitationTeams.length)}>Create access invitation</button>
       </form>
     </details>
+    {createdInvitation?.invitation_url && <section className="invitation-share-card" aria-labelledby="invitation-link-title" role="status"><div><p className="eyebrow">SECURE INVITE LINK</p><h2 id="invitation-link-title">Share with {createdInvitation.email}</h2><p>Anyone with this link can accept the invite. It expires in seven days; share it only with the intended person.</p></div><div className="invitation-share-actions"><input aria-label="Secure invitation link" readOnly value={createdInvitation.invitation_url} onFocus={event => event.target.select()} /><button className="button button-secondary" onClick={async () => { try { await navigator.clipboard.writeText(createdInvitation.invitation_url) } catch { document.querySelector('[aria-label="Secure invitation link"]')?.select() } }}>Copy link</button></div></section>}
     {invitations.length > 0 && <section className="report-panel invitation-list" aria-labelledby="invitation-list-title"><div className="section-heading"><div><h2 id="invitation-list-title">Employee invitations</h2><p>{invitations.filter(invitation => invitation.status === 'PENDING').length} pending</p></div></div>
       <ul className="automation-rule-list">{invitations.map(invitation => <li key={invitation.id}><div><strong>{invitation.email}</strong><small>{roleNames[invitation.role] || invitation.role} · {invitation.team_name || 'No team'} · {invitation.status}</small></div>
-        {invitation.status === 'PENDING' && <div className="automation-rule-actions"><button className="button button-secondary" disabled={busy} onClick={() => onResendInvitation(invitation)}>Resend</button><button className="button button-secondary" disabled={busy} onClick={() => onCancelInvitation(invitation)}>Cancel</button></div>}
+        {invitation.status === 'PENDING' && <div className="automation-rule-actions"><button className="button button-secondary" disabled={busy} onClick={async () => { const fresh = await onResendInvitation(invitation); if (fresh) setCreatedInvitation(fresh) }}>Create fresh link</button><button className="button button-secondary" disabled={busy} onClick={() => onCancelInvitation(invitation)}>Cancel</button></div>}
       </li>)}</ul>
     </section>}
     {canCreate && <section className="report-panel invitation-list lifecycle-panel" aria-labelledby="lifecycle-title">

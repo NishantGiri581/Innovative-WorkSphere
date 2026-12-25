@@ -15,6 +15,7 @@ from attendance.models import LeaveRequest, LeaveType, OrganizationHoliday
 from audit.services import record_audit_event
 from organizations.models import Organization, OrganizationMembership
 from people.models import Employee
+from people.permissions import managed_teams_for
 
 
 class LeaveOrganizationMixin:
@@ -104,7 +105,7 @@ class LeaveRequestMixin(LeaveOrganizationMixin):
         if role == OrganizationMembership.Role.EMPLOYEE:
             return qs.filter(employee__user=self.request.user)
         if role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
-            return qs.filter(employee__user=self.request.user) | qs.filter(employee__team_memberships__team__manager__user=self.request.user)
+            return qs.filter(employee__user=self.request.user) | qs.filter(employee__team_memberships__team__in=managed_teams_for(self.request.user))
         return qs.distinct()
 
 
@@ -131,7 +132,7 @@ class LeaveRequestActionView(LeaveRequestMixin, APIView):
         elif action in ("approve", "reject"):
             if leave.employee.user_id == request.user.id or self.membership.role == OrganizationMembership.Role.EMPLOYEE:
                 raise PermissionDenied("Employees cannot review leave requests.")
-            if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not leave.employee.team_memberships.filter(team__manager__user=request.user).exists():
+            if self.membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD) and not leave.employee.team_memberships.filter(team__in=managed_teams_for(request.user)).exists():
                 raise PermissionDenied("You can review requests only from your managed teams.")
             comment = request.data.get("comment", "")
             if not isinstance(comment, str) or len(comment) > 2000:
@@ -153,13 +154,13 @@ class LeaveBalanceListView(LeaveRequestMixin, APIView):
             if role == OrganizationMembership.Role.EMPLOYEE:
                 employees = employees.filter(user=request.user)
             elif role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
-                employees = employees.filter(user=request.user) | employees.filter(team_memberships__team__manager__user=request.user)
+                employees = employees.filter(user=request.user) | employees.filter(team_memberships__team__in=managed_teams_for(request.user))
             employees = employees.distinct()
         elif role in (OrganizationMembership.Role.COMPANY_ADMIN, OrganizationMembership.Role.HR_ADMIN):
             employees = Employee.objects.filter(organization=self.organization, status=Employee.Status.ACTIVE)
         elif role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
             employees = Employee.objects.filter(organization=self.organization, status=Employee.Status.ACTIVE).filter(
-                models.Q(user=request.user) | models.Q(team_memberships__team__manager__user=request.user)
+                models.Q(user=request.user) | models.Q(team_memberships__team__in=managed_teams_for(request.user))
             ).distinct()
         else:
             employees = Employee.objects.filter(organization=self.organization, user=request.user, status=Employee.Status.ACTIVE)

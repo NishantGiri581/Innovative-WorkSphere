@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from audit.services import record_audit_event
 from organizations.models import OrganizationMembership
+from people.permissions import managed_teams_for
 from people.models import Team
 from team_calendar.models import TeamCalendarEvent
 
@@ -25,7 +26,7 @@ class TeamCalendarEventSerializer(serializers.ModelSerializer):
         membership = self.context["membership"]
         teams = Team.objects.filter(organization=organization)
         if membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD):
-            teams = teams.filter(manager__user=membership.user)
+            teams = teams.filter(id__in=managed_teams_for(membership.user).values("id"))
         self.fields["team_id"].queryset = teams
 
     def validate_title(self, value):

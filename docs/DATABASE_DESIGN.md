@@ -27,7 +27,7 @@ Custom Django user. Email is the unique login identifier. A user may have member
 
 - `people.0001_initial` implements Department and Team with organization-scoped uniqueness. TeamMembership connects employees and teams with unique `(team, employee)`.
 - Employee profile references Organization and User; employee code is unique per organization, and a user can have at most one employee profile in an organization.
-- Team manager and department links resolve to records from the same organization; serializer querysets enforce that boundary.
+- Team manager, team lead and department links resolve to records from the same organization; serializer querysets enforce that boundary. Team leads are stored separately from team managers so both roles can manage the same team.
 
 The custom User includes `is_email_verified`. New self-registration accounts remain inactive until their time-limited email token is accepted. Existing verified-account membership and manager employee-add flows remain supported alongside invitations.
 

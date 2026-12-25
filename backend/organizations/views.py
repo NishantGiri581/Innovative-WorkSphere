@@ -1,3 +1,4 @@
+from django.db.models import Q
 from rest_framework import generics, status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -16,6 +17,7 @@ from organizations.serializers import (
 from organizations.models import Organization, OrganizationMembership
 from organizations.invitation_services import accept_invitation, cancel_invitation, resend_invitation
 from people.models import Employee
+from people.permissions import managed_teams_for
 
 
 class OrganizationListCreateView(generics.ListCreateAPIView):
@@ -106,11 +108,17 @@ class OrganizationInvitationScopeMixin:
         self.manager_employee_id = Employee.objects.filter(
             organization=self.organization, user=request.user, status=Employee.Status.ACTIVE
         ).values_list("id", flat=True).first()
+        self.managed_team_ids = set(managed_teams_for(request.user).filter(
+            organization=self.organization
+        ).values_list("id", flat=True))
 
     def get_queryset(self):
         invitations = self.organization.invitations.select_related("team", "organization", "created_by")
         if self.membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD}:
-            invitations = invitations.filter(team__manager__user=self.request.user)
+            invitations = invitations.filter(
+                Q(team__in=managed_teams_for(self.request.user))
+                | Q(created_by=self.request.user)
+            ).distinct()
         return invitations
 
     def get_serializer_context(self):

@@ -53,7 +53,8 @@ class EmployeeInvitationApiTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertNotIn("token", response.data)
-        invitation_link = re.search(r"https?://\S+", mail.outbox[-1].body).group(0)
+        invitation_link = response.data["invitation_url"]
+        self.assertEqual(invitation_link, re.search(r"https?://\S+", mail.outbox[-1].body).group(0))
         token = parse_qs(urlparse(invitation_link).fragment)["token"][0]
         return response.data, token
 
@@ -109,7 +110,7 @@ class EmployeeInvitationApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(get_user_model().objects.filter(email="new-hire@example.test").exists())
 
-    def test_admin_can_assign_an_organization_role_but_manager_cannot_escalate_role(self):
+    def test_admin_can_assign_roles_and_manager_can_invite_hr_admin_but_not_company_admin(self):
         self.client.force_authenticate(self.admin)
         admin_invite = self.client.post(self.url, {
             "email": "team-lead@example.test", "role": "TEAM_LEAD", "team_id": str(self.team.id),
@@ -117,13 +118,33 @@ class EmployeeInvitationApiTests(TestCase):
         self.assertEqual(admin_invite.status_code, status.HTTP_201_CREATED, admin_invite.data)
 
         self.client.force_authenticate(self.manager)
-        escalated = self.client.post(self.url, {
-            "email": "admin-invite@example.test", "role": "HR_ADMIN", "team_id": str(self.team.id),
+        hr_invite = self.client.post(self.url, {
+            "email": "new-hr@example.test", "role": "HR_ADMIN",
         }, format="json")
-        self.assertEqual(escalated.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("role", escalated.data)
+        self.assertEqual(hr_invite.status_code, status.HTTP_201_CREATED, hr_invite.data)
+        self.assertIsNone(hr_invite.data["team_id"])
+        company_admin_invite = self.client.post(self.url, {
+            "email": "new-company-admin@example.test", "role": "COMPANY_ADMIN",
+        }, format="json")
+        self.assertEqual(company_admin_invite.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("role", company_admin_invite.data)
 
-    def test_hr_admin_cannot_invite_a_company_admin(self):
+    def test_manager_can_invite_team_lead_and_accept_assigns_team_lead_scope(self):
+        from organizations.models import OrganizationInvitation
+
+        invitation_data, raw_token = self.create_invitation(email="lead@example.test", role="TEAM_LEAD")
+        response = self.client.post(reverse("invitation-accept"), {
+            "token": raw_token, "password": "Team-lead-passphrase-846!",
+        }, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        lead = get_user_model().objects.get(email="lead@example.test")
+        self.team.refresh_from_db()
+        self.assertEqual(self.team.team_lead.user_id, lead.id)
+        self.assertEqual(self.team.manager_id, self.manager_profile.id)
+        self.assertTrue(OrganizationInvitation.objects.filter(id=invitation_data["id"], accepted_at__isnull=False).exists())
+
+    def test_hr_admin_cannot_invite_company_admin_or_manager(self):
         self.client.force_authenticate(self.hr_admin)
         response = self.client.post(self.url, {
             "email": "new-company-admin@example.test", "role": "COMPANY_ADMIN",
@@ -131,6 +152,11 @@ class EmployeeInvitationApiTests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("role", response.data)
+        manager_invite = self.client.post(self.url, {
+            "email": "new-manager@example.test", "role": "MANAGER", "team_id": str(self.team.id),
+        }, format="json")
+        self.assertEqual(manager_invite.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("role", manager_invite.data)
 
     def test_existing_account_acceptance_preserves_password_and_is_single_use(self):
         existing = get_user_model().objects.create_user(

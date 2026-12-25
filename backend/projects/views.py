@@ -5,6 +5,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 
 from organizations.models import Organization, OrganizationMembership
+from people.permissions import managed_teams_for
 from projects.models import Project
 from projects.serializers import ProjectMilestoneSerializer, ProjectSerializer
 from tasks.models import Task
@@ -47,7 +48,7 @@ class OrganizationProjectMixin:
         if self.membership.role == OrganizationMembership.Role.EMPLOYEE:
             return projects.filter(team__memberships__employee__user=self.request.user).distinct()
         if self.membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD}:
-            return projects.filter(team__manager__user=self.request.user)
+            return projects.filter(team__in=managed_teams_for(self.request.user))
         return projects
 
 

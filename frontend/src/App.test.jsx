@@ -51,7 +51,7 @@ beforeEach(() => {
   api.listAutomationRules.mockResolvedValue([])
   api.listAutomationExecutions.mockResolvedValue([])
   api.getPerformanceData.mockResolvedValue({ performance_reviews: [], performance_goals: [] })
-  api.createInvitation.mockResolvedValue({ id: 'invite-1', email: 'new@example.test', role: 'EMPLOYEE', status: 'PENDING', team_id: 'team-1', team_name: 'Delivery' })
+  api.createInvitation.mockResolvedValue({ id: 'invite-1', email: 'new@example.test', role: 'EMPLOYEE', status: 'PENDING', team_id: 'team-1', team_name: 'Delivery', invitation_url: 'https://worksphere.example/accept-invitation#token=one-use-token' })
   api.acceptInvitation.mockResolvedValue({ detail: 'Invitation accepted.', email: 'new@example.test' })
   api.openNotificationSocket.mockReturnValue(null)
   api.createTask.mockResolvedValue(task)
@@ -205,15 +205,34 @@ describe('WorkSphere web app', () => {
     await user.type(screen.getByLabelText('Invitation email'), 'new@example.test')
     await user.selectOptions(screen.getByLabelText('Invitation team'), 'team-1')
     await user.type(screen.getByLabelText('Invitation designation'), 'Analyst')
-    await user.click(screen.getByRole('button', { name: 'Send invitation' }))
+    await user.click(screen.getByRole('button', { name: 'Create access invitation' }))
 
     await waitFor(() => expect(api.createInvitation).toHaveBeenCalledWith('access-token', 'org-1', {
       email: 'new@example.test', role: 'EMPLOYEE', team_id: 'team-1', designation: 'Analyst',
     }))
     expect(await screen.findByText('new@example.test')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Secure invitation link')).toHaveValue('https://worksphere.example/accept-invitation#token=one-use-token')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(api.cancelInvitation).toHaveBeenCalledWith('access-token', 'org-1', 'invite-1'))
     expect(await screen.findByText(/CANCELLED/)).toBeInTheDocument()
+  })
+
+  it('lets a manager create organization-wide HR access and copy its invite link', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByLabelText(/email address/i), 'manager@example.com')
+    await user.type(screen.getByLabelText('Password'), 'Secret-passphrase-22!')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await screen.findByText('Northstar Studio')
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
+    await user.selectOptions(screen.getByLabelText('Invitation role'), 'HR_ADMIN')
+    expect(screen.getByText(/organization-wide access/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Invitation email'), 'hr@example.test')
+    await user.click(screen.getByRole('button', { name: 'Create access invitation' }))
+    await waitFor(() => expect(api.createInvitation).toHaveBeenCalledWith('access-token', 'org-1', {
+      email: 'hr@example.test', role: 'HR_ADMIN', team_id: null, designation: '',
+    }))
+    expect(await screen.findByLabelText('Secure invitation link')).toBeInTheDocument()
   })
 
   it('lets a manager draft and share a scoped performance review', async () => {

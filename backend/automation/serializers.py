@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from automation.models import AutomationExecution, AutomationRule
 from people.models import Team
+from people.permissions import managed_teams_for
 from tasks.services import LEAD_ROLES
 
 
@@ -28,7 +29,7 @@ class AutomationRuleSerializer(serializers.ModelSerializer):
                 team = Team.objects.get(id=team_id, organization=organization)
             except Team.DoesNotExist:
                 raise serializers.ValidationError({"team_id": "Choose a team in this organization."}) from None
-            if role in LEAD_ROLES and team.manager_id != view.manager_employee_id:
+            if role in LEAD_ROLES and not managed_teams_for(view.request.user).filter(organization=view.organization, id=team.id).exists():
                 raise serializers.ValidationError({"team_id": "You can configure rules only for your managed teams."})
         elif role in LEAD_ROLES:
             raise serializers.ValidationError({"team_id": "Managers must choose one of their managed teams."})

@@ -13,6 +13,7 @@ from audit.services import record_audit_event
 from helpdesk.models import HelpdeskSlaPolicy, SupportTicket, TicketAttachment
 from helpdesk.serializers import HelpdeskSlaPolicySerializer, SupportTicketSerializer, TicketAttachmentSerializer, TicketMessageCreateSerializer, TicketMessageSerializer, TicketStatusSerializer
 from organizations.models import Organization, OrganizationMembership
+from people.permissions import managed_teams_for
 
 
 MANAGEMENT_ROLES = {
@@ -46,7 +47,7 @@ class HelpdeskMixin:
         if self.membership.role in LEAD_ROLES:
             return tickets.filter(
                 Q(requester__user=self.request.user)
-                | Q(requester__team_memberships__team__manager__user=self.request.user)
+                | Q(requester__team_memberships__team__in=managed_teams_for(self.request.user))
             ).distinct()
         return tickets
 

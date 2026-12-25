@@ -11,6 +11,7 @@ from audit.services import record_audit_event
 from organizations.models import Organization, OrganizationMembership
 from performance.models import PerformanceGoal, PerformanceReview
 from performance.serializers import PerformanceGoalSerializer, PerformanceReviewActionSerializer, PerformanceReviewSerializer
+from people.permissions import managed_teams_for
 
 
 ADMIN_ROLES = {OrganizationMembership.Role.COMPANY_ADMIN, OrganizationMembership.Role.HR_ADMIN}
@@ -35,7 +36,7 @@ class PerformanceMixin:
         if self.membership.role in ADMIN_ROLES:
             return queryset
         if self.membership.role in TEAM_ROLES:
-            return queryset.filter(Q(employee__team_memberships__team__manager__user=self.request.user) | Q(employee__user=self.request.user)).distinct()
+            return queryset.filter(Q(employee__team_memberships__team__in=managed_teams_for(self.request.user)) | Q(employee__user=self.request.user)).distinct()
         return queryset.filter(employee__user=self.request.user)
 
 

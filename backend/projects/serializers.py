@@ -4,6 +4,7 @@ from rest_framework import serializers
 from audit.services import record_audit_event
 from organizations.models import OrganizationMembership
 from people.models import Team
+from people.permissions import managed_teams_for
 from projects.models import Project, ProjectMilestone
 
 
@@ -79,7 +80,7 @@ class ProjectSerializer(serializers.ModelSerializer):
         membership = self.context["membership"]
         teams = Team.objects.filter(organization=self.context["organization"])
         if membership.role in {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEAD}:
-            teams = teams.filter(manager__user=membership.user)
+            teams = teams.filter(id__in=managed_teams_for(membership.user).values("id"))
         self.fields["team_id"].queryset = teams
 
     def validate_name(self, value):
