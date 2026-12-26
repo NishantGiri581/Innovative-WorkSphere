@@ -1000,7 +1000,7 @@ input, select, textarea, button, a { max-width: 100%; }
 .main-content { padding: 0; }
 .module-guide {
   width: 100%;
-  min-height: 12rem;
+  min-height: 16rem;
   margin: 0;
   overflow: hidden;
   border: 0;
@@ -1043,12 +1043,12 @@ input, select, textarea, button, a { max-width: 100%; }
 
 @media (max-width: 1080px) {
   .page-content { padding: 0 1.25rem 2.5rem; }
-  .module-guide { min-height: 11rem; padding-inline: 1.25rem; }
+  .module-guide { min-height: 14rem; padding-inline: 1.25rem; }
 }
 
 @media (max-width: 760px) {
   .page-content { padding: 0 .85rem 2rem; }
-  .module-guide { min-height: 10.5rem; padding: 1rem .85rem; }
+  .module-guide { min-height: 12rem; padding: 1rem .85rem; }
   .module-guide { align-items: flex-start; flex-direction: column; gap: .7rem; }
   .module-guide-action { width: auto; }
 }
