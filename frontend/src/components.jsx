@@ -91,6 +91,19 @@ export function OrganizationSetup({ onCreate, error, busy }) {
 
 export function AppFrame({ organization, role, view, setView, email, onLogout, unreadCount = 0, children }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const previousOverflow = document.body.style.overflow
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [menuOpen])
   const canManage = managementRoles.has(role)
   const moduleGuide = getModuleGuide(view, role)
   const navigation = [
@@ -113,8 +126,8 @@ export function AppFrame({ organization, role, view, setView, email, onLogout, u
     { key: 'tasks', label: 'Tasks', glyph: '✓' },
     ...(canManage ? [{ key: 'approvals', label: 'Approvals', glyph: '◎' }] : []),
   ]
-  return <div className="app-frame">
-    <aside className="sidebar">
+  return <div className={`app-frame ${menuOpen ? 'drawer-open' : ''}`}>
+    <aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <div className="sidebar-header">
         <a className="brand" href="#overview" onClick={event => { event.preventDefault(); setMenuOpen(false); setView('overview') }}>
           <span className="brand-mark">W</span><span>worksphere</span>
@@ -122,11 +135,11 @@ export function AppFrame({ organization, role, view, setView, email, onLogout, u
         <button
           className="mobile-menu-toggle"
           type="button"
+          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           aria-expanded={menuOpen}
           aria-controls="workspace-navigation"
           onClick={() => setMenuOpen(open => !open)}
         >
-          <span>{menuOpen ? 'Close menu' : 'Menu'}</span>
           <span className="mobile-menu-glyph" aria-hidden="true">{menuOpen ? '×' : '☰'}</span>
         </button>
       </div>
@@ -139,6 +152,7 @@ export function AppFrame({ organization, role, view, setView, email, onLogout, u
       </nav>
       <div className="sidebar-bottom"><div className="user-card"><span className="user-avatar">{email.slice(0, 1).toUpperCase()}</span><span className="user-meta"><strong>{email.split('@')[0]}</strong><small>{roleNames[role] || role}</small></span></div><button className="nav-item signout" onClick={onLogout}><span className="nav-glyph" aria-hidden="true">↗</span>Sign out</button></div>
     </aside>
+    {menuOpen && <button className="drawer-scrim" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
     <main className="main-content">
       <section className="module-guide" aria-label="Module guide" aria-live="polite">
         <div className="module-guide-copy">
