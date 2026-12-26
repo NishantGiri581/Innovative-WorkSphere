@@ -935,4 +935,63 @@ input, select, textarea, button, a { max-width: 100%; }
 @media (max-width: 760px) {
   .sidebar { padding-inline: .85rem; }
   .sidebar.is-open { padding-inline: .75rem; }
+  .sidebar-header { justify-content: flex-start; }
+  .mobile-menu-toggle { order: -1; }
+  .brand { flex: 1 1 auto; }
+}
+
+/* Tablets keep the full vertical dashboard navigation pinned on the left. */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .app-frame {
+    display: block;
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 5;
+    display: flex;
+    width: 13rem;
+    height: 100vh;
+    height: 100dvh;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 1rem .7rem .8rem;
+  }
+  .sidebar-header { display: block; }
+  .brand { padding: .1rem .35rem 1rem; }
+  .mobile-menu-toggle { display: none; }
+  .sidebar > .main-nav {
+    display: grid;
+    gap: .2rem;
+    overflow: visible;
+    margin: .7rem 0 1rem;
+    border: 0;
+    padding: 0;
+  }
+  .sidebar > .main-nav .nav-item {
+    width: 100%;
+    min-height: 2.35rem;
+    justify-content: flex-start;
+    padding-inline: .55rem;
+    font-size: .7rem;
+  }
+  .sidebar > .main-nav .nav-glyph { display: inline-grid; }
+  .sidebar > .sidebar-bottom {
+    display: grid;
+    gap: .35rem;
+    margin-top: auto;
+  }
+  .sidebar > .sidebar-bottom .user-card { border-top: 1px solid #34574c; padding: .75rem .1rem .2rem; }
+  .sidebar > .sidebar-bottom .signout { width: 100%; max-width: 100%; justify-content: flex-start; }
+  .drawer-scrim { display: none; }
+  .main-content {
+    width: calc(100% - 13rem);
+    min-height: 100vh;
+    margin: 0 0 0 13rem;
+    padding: 1.25rem 1.25rem 2.5rem;
+  }
+  .module-guide { margin: -1.25rem -1.25rem 1.35rem; padding-inline: 1.25rem; }
 }
