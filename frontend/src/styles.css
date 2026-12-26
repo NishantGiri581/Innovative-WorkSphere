@@ -604,6 +604,12 @@ tbody tr:hover { background: #f7f9f5; }
   color: white;
 }
 .module-guide-action:hover { background: rgba(255, 255, 255, .18); }
+.module-guide .module-guide-action {
+  border-color: rgba(255, 255, 255, .42);
+  background-color: rgba(255, 255, 255, .1);
+  color: #fff;
+}
+.module-guide .module-guide-action:hover { background-color: rgba(255, 255, 255, .2); }
 
 /* Translucent sign-in surface keeps the office image visible behind the form. */
 .login-shell {
@@ -731,6 +737,7 @@ input, select, textarea, button, a { max-width: 100%; }
   }
   .sidebar-header {
     display: flex;
+    width: 100%;
     align-items: center;
     justify-content: space-between;
     gap: .75rem;
@@ -786,12 +793,20 @@ input, select, textarea, button, a { max-width: 100%; }
     margin-top: .2rem;
   }
   .user-card {
+    flex: 1 1 auto;
     min-width: 0;
+    overflow: hidden;
     border-top: 1px solid #34574c;
     padding: .55rem .1rem .15rem;
   }
   .user-meta strong { max-width: 14rem; }
-  .signout { min-height: 2rem; }
+  .signout {
+    width: auto;
+    max-width: max-content;
+    flex: 0 0 auto;
+    min-height: 2rem;
+    padding-inline: .65rem;
+  }
   .main-content {
     width: 100%;
     min-height: 0;
