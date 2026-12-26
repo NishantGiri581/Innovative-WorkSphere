@@ -10,7 +10,7 @@ Managers assign employees tasks with priority and due dates, track status and co
 
 The deployment package is the intended application runtime. Follow [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) to configure the ignored `.env` file, trusted HTTPS proxy, and run the Docker Compose V2 stack. It builds React/Nginx, non-root Django/Daphne, and background notification-worker images, starts PostgreSQL and Redis with health checks, and applies migrations before the API and worker start. GitHub Actions is configured to validate Compose and build these images without publishing or deploying them.
 
-The repository root `vercel.json` also configures Vercel Services for the Vite frontend and Django API under one project. It routes `/api/*` and `/ws/*` to Django and all other paths to the frontend. Review the Vercel-specific environment, migration, persistent storage, and background worker requirements in the deployment guide before production use.
+The repository root `vercel.json` configures Vercel Services for the Vite frontend and Django API under one project. It routes `/api/*` and `/ws/*` to Django and all other paths to the frontend. The connected Vercel project deploys `main`; the production frontend and `/api/v1/health/` were reachable on 2026-12-26. Before treating the hosted app as production-ready, review the remaining managed Redis, SMTP, durable document storage, worker/scheduler, backup, and monitoring requirements in the deployment guide.
 
 ## Developer checks
 

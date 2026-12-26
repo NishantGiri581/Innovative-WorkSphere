@@ -1,15 +1,24 @@
-# Phase Completion Task List
+# Current completion gates
 
-- [x] Fix PostgreSQL invitation query locking; pass invitation, task, and full backend suites on local PostgreSQL (197 passed).
-- [x] Expand local Playwright and accessibility verification across shipped roles and modules (Company Admin, HR Admin, Manager, Employee; WCAG scans passed).
-- [x] Verify Redis-backed notification delivery locally (real cookie-authenticated WebSocket/outbox test passed).
-- [ ] Capture larger-tenant PostgreSQL plans on the deployment database; added `capture_query_plans` for representative audit, attendance, leave and timesheet queries, but the live database is unavailable here.
-- [x] Add configurable audit-retention controls, a dry-run command, and daily Compose worker.
-- [x] Implement configurable leave accrual/holiday/weekend policies; add employee lifecycle checklists separately.
-- [x] Reconcile shifts and attendance; configured schedules and holidays feed informational overtime summaries.
-- [x] Add guided onboarding/offboarding checklists with audited HR actions.
-- [x] Add helpdesk SLA reminders and weekly calendar recurrence; external calendar provider sync remains deployment dependent.
-- [x] Add private document retention/encryption support with managed deployment keys and legacy-file migration command.
-- [ ] Add scoped HR reviews and goals.
-- [ ] Expand safe automation triggers/actions with idempotency and audit coverage.
-- [x] Complete available CI-equivalent checks and record deployment-dependent gates (GitHub Actions run #7 passed; production host remains Phase 8).
+The local product modules in phases 1–7 and 9–14 are implemented. Phase 8 and hosted Phase 16 still have environment-dependent operations. Phase 15 has task-event rules locally, but not the broader event/action matrix or a verified hosted scheduler.
+
+## Completed in this repository
+
+- [x] Core accounts, role/tenant permissions, employee lifecycle, projects, tasks, attendance, leave, reviews, helpdesk, documents, calendar, assets, announcements, reporting, audit, and task automation.
+- [x] Responsive React workspace and role-oriented dashboards.
+- [x] Vercel multi-service configuration with backend/frontend routing.
+- [x] GitHub `main` is connected to Vercel automatic production deployments.
+- [x] Production frontend and backend database health endpoint returned HTTP 200 on 2026-12-26.
+- [x] Local PostgreSQL, Redis, browser, accessibility, and Compose CI checks recorded in the verification documentation.
+- [x] Deployment and roadmap docs now distinguish hosted API health from full production readiness.
+
+## Remaining production gates
+
+- [ ] Configure a managed Redis endpoint for cross-instance Channels delivery; remove reliance on the in-memory channel layer.
+- [ ] Configure SMTP credentials and sender identity; verify invitations and password reset delivery.
+- [ ] Move encrypted employee documents from local filesystem storage to a durable object store and verify read/write/delete plus backup restore.
+- [ ] Run notification, task-deadline automation, helpdesk SLA, and retention workers on an always-on worker host or a verified scheduler with safe locking/idempotency.
+- [ ] Configure encrypted off-host PostgreSQL backups, retention, and a successful production restore drill.
+- [ ] Run signed-in role journeys, WebSocket checks, document persistence checks, and representative load checks against the hosted production environment.
+- [ ] Configure production logs, alerts, and an incident/rollback owner.
+- [ ] Add the remaining automation event types and email/report/calendar actions if they remain in the desired release scope; configure an approved AI model/runtime only if that feature is wanted.
