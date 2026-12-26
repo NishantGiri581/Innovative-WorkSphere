@@ -14,7 +14,7 @@ class AutomationRuleSerializer(serializers.ModelSerializer):
     class Meta:
         model = AutomationRule
         fields = (
-            "id", "name", "team_id", "team_name", "trigger", "recipient", "message", "is_enabled", "is_archived",
+            "id", "name", "team_id", "team_name", "trigger", "recipient", "action", "message", "is_enabled", "is_archived",
             "lead_time_hours", "repeat_every_hours", "created_by_name", "created_at", "updated_at",
         )
         read_only_fields = ("id", "created_by_name", "is_archived", "created_at", "updated_at")
@@ -56,10 +56,10 @@ class AutomationRuleSerializer(serializers.ModelSerializer):
 
 class AutomationExecutionSerializer(serializers.ModelSerializer):
     rule_name = serializers.CharField(source="rule.name", read_only=True)
-    task_title = serializers.CharField(source="task.title", read_only=True)
+    task_title = serializers.CharField(source="task.title", read_only=True, allow_null=True)
 
     class Meta:
         model = AutomationExecution
-        fields = ("id", "rule", "rule_name", "task", "task_title", "source_event_key", "status",
+        fields = ("id", "rule", "rule_name", "task", "task_title", "employee", "team", "event_label", "source_event_key", "status",
                   "recipient_count", "attempts", "error", "created_at", "finished_at")
         read_only_fields = fields

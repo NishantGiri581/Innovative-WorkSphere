@@ -18,7 +18,7 @@ vi.mock('./api.js', () => ({
     return `/api/v1/organizations/${organizationId}/analytics/summary/export.${['xlsx', 'pdf'].includes(format) ? format : 'csv'}?${params.toString()}`
   },
   login: vi.fn(), listOrganizations: vi.fn(), createOrganization: vi.fn(), createMembership: vi.fn(), createInvitation: vi.fn(), cancelInvitation: vi.fn(), resendInvitation: vi.fn(), acceptInvitation: vi.fn(), createProject: vi.fn(), createProjectMilestone: vi.fn(), updateProjectMilestone: vi.fn(), createTaskTemplate: vi.fn(), updateTaskTemplate: vi.fn(), removeTaskTemplate: vi.fn(), createEmployeeLifecycleChecklistTemplate: vi.fn(), offboardEmployee: vi.fn(), listCalendarEvents: vi.fn(), createCalendarEvent: vi.fn(), listAnnouncements: vi.fn(), createAnnouncement: vi.fn(), listAssets: vi.fn(), createAsset: vi.fn(), listEmployeeDocuments: vi.fn(), uploadEmployeeDocument: vi.fn(), downloadEmployeeDocument: vi.fn(), deleteEmployeeDocument: vi.fn(), listAttendance: vi.fn(), listAttendanceCorrections: vi.fn(), createAttendanceCorrection: vi.fn(), transitionAttendanceCorrection: vi.fn(), listAttendanceMonthlySummary: vi.fn(), listShiftPatterns: vi.fn(), listShiftAssignments: vi.fn(), createShiftPattern: vi.fn(), createShiftAssignment: vi.fn(), listTimesheets: vi.fn(), createTimesheet: vi.fn(), updateTimesheet: vi.fn(), transitionTimesheet: vi.fn(), listLeaveTypes: vi.fn(), listLeaveRequests: vi.fn(), listLeaveBalances: vi.fn(), createLeaveType: vi.fn(), createLeaveRequest: vi.fn(), transitionLeaveRequest: vi.fn(), clockIn: vi.fn(), clockOut: vi.fn(), listHelpdeskTickets: vi.fn(), createHelpdeskTicket: vi.fn(), updateHelpdeskTicket: vi.fn(), updateHelpdeskSlaPolicy: vi.fn(), listHelpdeskTicketMessages: vi.fn(), createHelpdeskTicketMessage: vi.fn(), addTaskDependency: vi.fn(), removeTaskDependency: vi.fn(), createTaskChecklistItem: vi.fn(), updateTaskChecklistItem: vi.fn(), removeTaskChecklistItem: vi.fn(), listAutomationRules: vi.fn(), listAutomationExecutions: vi.fn(), createAutomationRule: vi.fn(), updateAutomationRule: vi.fn(), removeAutomationRule: vi.fn(), retryAutomationExecution: vi.fn(), loadWorkspace: vi.fn(),
-  getPerformanceData: vi.fn(), createPerformanceReview: vi.fn(), actOnPerformanceReview: vi.fn(), createPerformanceGoal: vi.fn(), updatePerformanceGoal: vi.fn(), createCalendarFeed: vi.fn(), revokeCalendarFeed: vi.fn(), uploadHelpdeskTicketAttachment: vi.fn(), downloadHelpdeskTicketAttachment: vi.fn(),
+  getPerformanceData: vi.fn(), createPerformanceReview: vi.fn(), actOnPerformanceReview: vi.fn(), createPerformanceGoal: vi.fn(), updatePerformanceGoal: vi.fn(), createCalendarFeed: vi.fn(), revokeCalendarFeed: vi.fn(), getGoogleCalendarConnection: vi.fn(), startGoogleCalendarConnection: vi.fn(), syncGoogleCalendar: vi.fn(), disconnectGoogleCalendar: vi.fn(), uploadHelpdeskTicketAttachment: vi.fn(), downloadHelpdeskTicketAttachment: vi.fn(),
   getAnalyticsSummary: vi.fn(), listNotifications: vi.fn(), markNotificationRead: vi.fn(), restoreSession: vi.fn(),
   openNotificationSocket: vi.fn(),
   listEmployees: vi.fn(), listTasks: vi.fn(), createEmployee: vi.fn(), createTask: vi.fn(),
@@ -51,6 +51,7 @@ beforeEach(() => {
   api.listAutomationRules.mockResolvedValue([])
   api.listAutomationExecutions.mockResolvedValue([])
   api.getPerformanceData.mockResolvedValue({ performance_reviews: [], performance_goals: [] })
+  api.getGoogleCalendarConnection.mockResolvedValue({ connected: false })
   api.createInvitation.mockResolvedValue({ id: 'invite-1', email: 'new@example.test', role: 'EMPLOYEE', status: 'PENDING', team_id: 'team-1', team_name: 'Delivery', invitation_url: 'https://worksphere.example/accept-invitation#token=one-use-token' })
   api.acceptInvitation.mockResolvedValue({ detail: 'Invitation accepted.', email: 'new@example.test' })
   api.openNotificationSocket.mockReturnValue(null)
@@ -770,6 +771,22 @@ describe('WorkSphere web app', () => {
     await waitFor(() => expect(api.revokeCalendarFeed).toHaveBeenCalledWith('access-token', 'org-1'))
   })
 
+  it('syncs visible WorkSphere calendar events into a connected Google calendar', async () => {
+    api.getGoogleCalendarConnection.mockResolvedValue({ connected: true })
+    api.syncGoogleCalendar.mockResolvedValue({ results: { created: 2, updated: 1, deleted: 0 } })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByLabelText(/email address/i), 'manager@example.com')
+    await user.type(screen.getByLabelText('Password'), 'Secret-passphrase-22!')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await screen.findByText('Northstar Studio')
+    await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Calendar' }))
+    await user.click(await screen.findByRole('button', { name: 'Sync now' }))
+
+    await waitFor(() => expect(api.syncGoogleCalendar).toHaveBeenCalledWith('access-token', 'org-1'))
+    expect(await screen.findByRole('status')).toHaveTextContent('2 added, 1 updated, 0 removed')
+  })
+
   it('lets an authorized ticket participant upload a private support attachment', async () => {
     api.uploadHelpdeskTicketAttachment.mockResolvedValue({ id: 'attachment-1', original_filename: 'issue.pdf', file_size: 32 })
     api.loadWorkspace.mockResolvedValue({ employees: [employee], tasks: [], memberships: [], teams: [], projects: [], attendance: [], helpdesk_tickets: [{ id: 'ticket-1', subject: 'Access issue', description: 'Screen capture attached.', status: 'OPEN', is_mine: true, attachments: [], messages: [] }] })
@@ -1137,7 +1154,7 @@ describe('WorkSphere web app', () => {
 
     await waitFor(() => expect(api.createAutomationRule).toHaveBeenCalledWith('access-token', 'org-1', {
       name: 'Submitted task update', team_id: 'team-1', trigger: 'TASK_SUBMITTED',
-      recipient: 'EMPLOYEE', message: 'Your work is ready for review.', is_enabled: true,
+      recipient: 'EMPLOYEE', action: 'IN_APP', message: 'Your work is ready for review.', is_enabled: true,
       lead_time_hours: 24, repeat_every_hours: 24,
     }))
   })
@@ -1161,7 +1178,7 @@ describe('WorkSphere web app', () => {
     await user.click(screen.getByRole('button', { name: /save automation rule/i }))
 
     await waitFor(() => expect(api.createAutomationRule).toHaveBeenCalledWith('access-token', 'org-1', {
-      name: 'Overdue reminder', team_id: 'team-1', trigger: 'TASK_OVERDUE', recipient: 'EMPLOYEE',
+      name: 'Overdue reminder', team_id: 'team-1', trigger: 'TASK_OVERDUE', recipient: 'EMPLOYEE', action: 'IN_APP',
       message: 'This task is past due.', is_enabled: true, lead_time_hours: 24, repeat_every_hours: 8,
     }))
   })

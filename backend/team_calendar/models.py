@@ -44,3 +44,26 @@ class CalendarFeedToken(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("organization", "user"), condition=models.Q(revoked_at__isnull=True), name="one_active_calendar_feed_per_user")]
+
+
+class GoogleCalendarConnection(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.CASCADE, related_name="google_calendar_connections")
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="google_calendar_connections")
+    refresh_token_encrypted = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("organization", "user"), name="one_google_calendar_per_org_user")]
+
+
+class GoogleCalendarEventMapping(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    connection = models.ForeignKey(GoogleCalendarConnection, on_delete=models.CASCADE, related_name="event_mappings")
+    local_event_id = models.UUIDField()
+    google_event_id = models.CharField(max_length=160)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("connection", "local_event_id"), name="google_calendar_local_event_uniq")]

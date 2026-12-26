@@ -296,6 +296,7 @@ export function AutomationView({ rules, executions, teams, role, onCreate, onTog
   const [teamId, setTeamId] = useState('')
   const [trigger, setTrigger] = useState('TASK_SUBMITTED')
   const [recipient, setRecipient] = useState('EMPLOYEE')
+  const [action, setAction] = useState('IN_APP')
   const [message, setMessage] = useState('')
   const [leadTimeHours, setLeadTimeHours] = useState('24')
   const [repeatEveryHours, setRepeatEveryHours] = useState('24')
@@ -303,15 +304,18 @@ export function AutomationView({ rules, executions, teams, role, onCreate, onTog
   const triggerLabels = {
     TASK_ASSIGNED: 'Task assigned', TASK_STARTED: 'Task started', TASK_SUBMITTED: 'Task submitted', TASK_APPROVED: 'Task approved',
     TASK_REJECTED: 'Changes requested', TASK_DEADLINE_APPROACHING: 'Deadline approaching', TASK_OVERDUE: 'Task overdue',
+    ONBOARDING_STARTED: 'Employee onboarding started', ONBOARDING_COMPLETED: 'Employee onboarding completed',
+    EMPLOYEE_OFFBOARDED: 'Employee offboarded', LEAVE_REQUESTED: 'Leave requested', LEAVE_APPROVED: 'Leave approved',
+    LEAVE_REJECTED: 'Leave rejected', DOCUMENT_UPLOADED: 'Employee document uploaded', ASSET_ASSIGNED: 'Asset assigned',
   }
   return <>
-    <header className="page-heading"><div><p className="eyebrow">WORKFLOW RULES</p><h1>Automation</h1><p className="muted">Respond to task review events with scoped notifications. Rules never approve or change work.</p></div></header>
+    <header className="page-heading"><div><p className="eyebrow">WORKFLOW RULES</p><h1>Automation</h1><p className="muted">Notify employees or responsible managers about task, leave, onboarding, document and asset events. Rules never approve or change work.</p></div></header>
     <section className="report-panel automation-builder" aria-labelledby="automation-builder-title">
-      <div className="section-heading"><div><h2 id="automation-builder-title">Create a rule</h2><p>Choose one task event and who receives the notification.</p></div></div>
+      <div className="section-heading"><div><h2 id="automation-builder-title">Create a rule</h2><p>Choose an event and who receives the notification.</p></div></div>
       <form className="task-filter-panel automation-form" onSubmit={event => {
         event.preventDefault()
         onCreate({
-          name: name.trim(), team_id: teamId || null, trigger, recipient, message: message.trim(), is_enabled: true,
+          name: name.trim(), team_id: teamId || null, trigger, recipient, action, message: message.trim(), is_enabled: true,
           lead_time_hours: Number(leadTimeHours), repeat_every_hours: Number(repeatEveryHours),
         })
           .then(created => { if (created) { setName(''); setMessage('') } })
@@ -320,6 +324,7 @@ export function AutomationView({ rules, executions, teams, role, onCreate, onTog
         <label>Team<select aria-label="Team" value={teamId} onChange={event => setTeamId(event.target.value)} required={managerMustChooseTeam}><option value="">{managerMustChooseTeam ? 'Choose a managed team' : 'All teams'}</option>{teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
         <label>When this happens<select aria-label="When this happens" value={trigger} onChange={event => setTrigger(event.target.value)}>{Object.entries(triggerLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>Notify<select aria-label="Notify" value={recipient} onChange={event => setRecipient(event.target.value)}><option value="EMPLOYEE">Assigned employee</option><option value="MANAGER">Responsible managers</option></select></label>
+        <label>Action<select aria-label="Action" value={action} onChange={event => setAction(event.target.value)}><option value="IN_APP">In-app notification</option><option value="EMAIL">Email</option><option value="IN_APP_AND_EMAIL">In-app notification and email</option></select></label>
         {trigger === 'TASK_DEADLINE_APPROACHING' && <label>Notify before deadline (hours)<input aria-label="Notify before deadline in hours" type="number" min="1" max="720" step="1" value={leadTimeHours} onChange={event => setLeadTimeHours(event.target.value)} required /></label>}
         {trigger === 'TASK_OVERDUE' && <label>Repeat overdue reminder every (hours)<input aria-label="Repeat overdue reminder every hours" type="number" min="1" max="720" step="1" value={repeatEveryHours} onChange={event => setRepeatEveryHours(event.target.value)} required /></label>}
         <label className="wide-field">Message<input aria-label="Message" value={message} maxLength="240" onChange={event => setMessage(event.target.value)} required /></label>
@@ -328,10 +333,10 @@ export function AutomationView({ rules, executions, teams, role, onCreate, onTog
       {error && <p role="alert" className="inline-error">{error}</p>}{success && <p role="status" className="inline-success">{success}</p>}
     </section>
     <section className="report-panel" aria-labelledby="automation-rules-title"><div className="section-heading"><div><h2 id="automation-rules-title">Rules</h2><p>{rules.length} configured</p></div></div>
-      {rules.length ? <ul className="automation-rule-list">{rules.map(rule => <li className="automation-rule-card" key={rule.id}><div><div className="automation-rule-title"><h3>{rule.name}</h3><span className={`status-pill ${rule.is_enabled ? 'status-active' : 'status-cancelled'}`}>{rule.is_enabled ? 'Enabled' : 'Paused'}</span></div><p>{triggerLabels[rule.trigger] || rule.trigger} · {rule.recipient === 'EMPLOYEE' ? 'Assigned employee' : 'Responsible managers'} · {rule.team_name || 'All teams'}</p>{rule.trigger === 'TASK_DEADLINE_APPROACHING' && <small>Notify within {rule.lead_time_hours} hours of the deadline.</small>}{rule.trigger === 'TASK_OVERDUE' && <small>Repeat every {rule.repeat_every_hours} overdue hours.</small>}<small>{rule.message}</small></div><div className="automation-rule-actions"><button className="button button-secondary" disabled={busy} onClick={() => onToggle(rule)}>{rule.is_enabled ? 'Pause' : 'Enable'}</button><button className="button button-secondary" disabled={busy} onClick={() => onDelete(rule)}>Archive</button></div></li>)}</ul> : <EmptyState title="No automation rules yet" detail="Create a task-event or deadline rule above. Only enabled rules run." />}
+      {rules.length ? <ul className="automation-rule-list">{rules.map(rule => <li className="automation-rule-card" key={rule.id}><div><div className="automation-rule-title"><h3>{rule.name}</h3><span className={`status-pill ${rule.is_enabled ? 'status-active' : 'status-cancelled'}`}>{rule.is_enabled ? 'Enabled' : 'Paused'}</span></div><p>{triggerLabels[rule.trigger] || rule.trigger} · {rule.recipient === 'EMPLOYEE' ? 'Employee' : 'Responsible managers'} · {rule.action === 'EMAIL' ? 'Email' : rule.action === 'IN_APP_AND_EMAIL' ? 'In-app and email' : 'In-app'} · {rule.team_name || 'All teams'}</p>{rule.trigger === 'TASK_DEADLINE_APPROACHING' && <small>Notify within {rule.lead_time_hours} hours of the deadline.</small>}{rule.trigger === 'TASK_OVERDUE' && <small>Repeat every {rule.repeat_every_hours} overdue hours.</small>}<small>{rule.message}</small></div><div className="automation-rule-actions"><button className="button button-secondary" disabled={busy} onClick={() => onToggle(rule)}>{rule.is_enabled ? 'Pause' : 'Enable'}</button><button className="button button-secondary" disabled={busy} onClick={() => onDelete(rule)}>Archive</button></div></li>)}</ul> : <EmptyState title="No automation rules yet" detail="Create a task, leave, onboarding, document, or asset rule above. Only enabled rules run." />}
     </section>
     <section className="report-panel" aria-labelledby="automation-history-title"><div className="section-heading"><div><h2 id="automation-history-title">Execution history</h2><p>Every matching event is recorded once.</p></div></div>
-      {executions.length ? <ul className="automation-rule-list">{executions.map(execution => <li className="automation-rule-card" key={execution.id}><div><div className="automation-rule-title"><h3>{execution.rule_name}</h3><span className={`status-pill ${execution.status === 'SUCCEEDED' ? 'status-approved' : 'status-rejected'}`}>{execution.status === 'SUCCEEDED' ? 'Succeeded' : 'Failed'}</span></div><p>{execution.task_title} · {execution.recipient_count} recipient{execution.recipient_count === 1 ? '' : 's'} · attempt {execution.attempts}</p>{execution.error && <small className="inline-error">{execution.error}</small>}</div>{execution.status === 'FAILED' && <button className="button button-secondary" disabled={busy} onClick={() => onRetry(execution)}>Retry</button>}</li>)}</ul> : <EmptyState title="No executions yet" detail="When a matching task event occurs, its result appears here." />}
+      {executions.length ? <ul className="automation-rule-list">{executions.map(execution => <li className="automation-rule-card" key={execution.id}><div><div className="automation-rule-title"><h3>{execution.rule_name}</h3><span className={`status-pill ${execution.status === 'SUCCEEDED' ? 'status-approved' : 'status-rejected'}`}>{execution.status === 'SUCCEEDED' ? 'Succeeded' : 'Failed'}</span></div><p>{execution.task_title || execution.event_label || 'Workflow event'} · {execution.recipient_count} recipient{execution.recipient_count === 1 ? '' : 's'} · attempt {execution.attempts}</p>{execution.error && <small className="inline-error">{execution.error}</small>}</div>{execution.status === 'FAILED' && <button className="button button-secondary" disabled={busy} onClick={() => onRetry(execution)}>Retry</button>}</li>)}</ul> : <EmptyState title="No executions yet" detail="Results appear here when a matching event runs." />}
     </section>
   </>
 }
@@ -797,7 +802,7 @@ export function HelpdeskView({ role, tickets, slaPolicy, onSlaUpdate, onCreate, 
   </>
 }
 
-export function CalendarView({ events, teams, role, feedUrl, onFeedCreate, onFeedRevoke, onCreate, busy, error, success }) {
+export function CalendarView({ events, teams, role, feedUrl, googleConnected, onGoogleConnect, onGoogleSync, onGoogleDisconnect, onFeedCreate, onFeedRevoke, onCreate, busy, error, success }) {
   const [teamId, setTeamId] = useState('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -809,6 +814,7 @@ export function CalendarView({ events, teams, role, feedUrl, onFeedCreate, onFee
   return <>
     <header className="page-heading"><div><p className="eyebrow">TEAM SCHEDULE</p><h1>Calendar</h1><p className="muted">Shared team events with a live read-only subscription for Apple Calendar, Google Calendar and Outlook.</p></div><span className="count-chip">{events.length} event{events.length === 1 ? '' : 's'}</span></header>
     <section className="report-panel calendar-feed-panel"><div><h2>Sync with another calendar</h2><p className="muted">The private ICS link updates when you add or change team events. Anyone with the link can view events in your organization scope.</p></div>{feedUrl ? <><label>Private subscription URL<input aria-label="Private calendar subscription URL" readOnly value={feedUrl} /></label><div className="document-actions"><button className="button button-secondary" onClick={async () => { try { await navigator.clipboard.writeText(feedUrl) } catch { return } }}>Copy subscription URL</button><button className="text-button" disabled={busy} onClick={onFeedRevoke}>Revoke link</button></div></> : <button className="button button-secondary" disabled={busy} onClick={onFeedCreate}>Create private subscription link</button>}</section>
+    <section className="report-panel calendar-feed-panel"><div><h2>Google Calendar account sync</h2><p className="muted">Connect your Google account, then sync the WorkSphere events visible to you into its primary calendar. This is a one-way sync from WorkSphere; Google events are not imported.</p></div>{googleConnected ? <div className="document-actions"><button className="button button-primary" disabled={busy} onClick={onGoogleSync}>Sync now</button><button className="button button-secondary" disabled={busy} onClick={onGoogleDisconnect}>Disconnect Google</button></div> : <button className="button button-secondary" disabled={busy} onClick={onGoogleConnect}>Connect Google Calendar</button>}</section>
     {canManage && <details className="create-panel" open={!events.length}><summary><span className="create-plus">+</span><span><strong>Schedule a team event</strong><small>Choose the team and set the start/end time.</small></span></summary>
       <form className="create-form" onSubmit={async event => { event.preventDefault(); const saved = await onCreate({ team_id: teamId, title: title.trim(), description, starts_at: new Date(startsAt).toISOString(), ends_at: new Date(endsAt).toISOString(), repeats_weekly: repeatsWeekly, recurrence_until: repeatsWeekly ? recurrenceUntil : null }); if (saved) { setTitle(''); setDescription(''); setStartsAt(''); setEndsAt(''); setRepeatsWeekly(false); setRecurrenceUntil('') } }}>
         <label>Event title<input aria-label="Event title" value={title} onChange={event => setTitle(event.target.value)} required /></label>

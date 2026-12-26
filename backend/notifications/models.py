@@ -15,6 +15,7 @@ class Notification(models.Model):
         TASK_APPROVED = "TASK_APPROVED", "Task approved"
         TASK_CHANGES_REQUESTED = "TASK_CHANGES_REQUESTED", "Task changes requested"
         HELPDESK_SLA = "HELPDESK_SLA", "Helpdesk SLA"
+        WORKFLOW = "WORKFLOW", "Workflow update"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="notifications")

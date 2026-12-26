@@ -146,6 +146,15 @@ class EmployeeOffboardView(OrganizationScopedMixin, APIView):
             target_id=employee.id,
             metadata={"checklist_id": str(checklist.id)},
         )
+        from automation.models import AutomationRule
+        from automation.services import execute_resource_event
+        execute_resource_event(
+            organization=self.organization,
+            trigger=AutomationRule.Trigger.EMPLOYEE_OFFBOARDED,
+            source_event_key=f"employee-offboarded:{employee.id}",
+            event_label=f"Employee offboarded: {employee.employee_code}",
+            employee=employee,
+        )
         return Response(EmployeeSerializer(employee, context={
             "request": request, "organization": self.organization, "membership": self.membership,
         }).data)
@@ -213,6 +222,16 @@ class EmployeeLifecycleChecklistListCreateView(OrganizationScopedMixin, generics
             action="employee.lifecycle_checklist_created", target_type="EmployeeLifecycleChecklist",
             target_id=checklist.id, metadata={"kind": kind, "template_id": str(template.id) if template else None},
         )
+        if kind == EmployeeLifecycleChecklist.Kind.ONBOARDING:
+            from automation.models import AutomationRule
+            from automation.services import execute_resource_event
+            execute_resource_event(
+                organization=self.organization,
+                trigger=AutomationRule.Trigger.ONBOARDING_STARTED,
+                source_event_key=f"onboarding-started:{checklist.id}",
+                event_label=f"Onboarding started: {employee.employee_code}",
+                employee=employee,
+            )
         checklist = self.get_queryset().get(pk=checklist.pk)
         return Response(EmployeeLifecycleChecklistSerializer(checklist).data, status=status.HTTP_201_CREATED)
 
@@ -294,10 +313,21 @@ class EmployeeLifecycleChecklistItemView(OrganizationScopedMixin, APIView):
         item.completed_by = request.user if is_complete else None
         item.completed_at = timezone.now() if is_complete else None
         item.save(update_fields=("is_complete", "completed_by", "completed_at"))
+        was_completed = checklist.status == EmployeeLifecycleChecklist.Status.COMPLETED
         ready = not checklist.items.filter(is_required=True, is_complete=False).exists()
         checklist.status = EmployeeLifecycleChecklist.Status.COMPLETED if ready else EmployeeLifecycleChecklist.Status.OPEN
         checklist.completed_at = timezone.now() if ready else None
         checklist.save(update_fields=("status", "completed_at"))
+        if ready and not was_completed and checklist.kind == EmployeeLifecycleChecklist.Kind.ONBOARDING:
+            from automation.models import AutomationRule
+            from automation.services import execute_resource_event
+            execute_resource_event(
+                organization=self.organization,
+                trigger=AutomationRule.Trigger.ONBOARDING_COMPLETED,
+                source_event_key=f"onboarding-completed:{checklist.id}",
+                event_label=f"Onboarding completed: {checklist.employee.employee_code}",
+                employee=checklist.employee,
+            )
         record_audit_event(
             organization=self.organization, actor=request.user,
             action="employee.lifecycle_checklist_item_updated", target_type="EmployeeLifecycleChecklistItem",

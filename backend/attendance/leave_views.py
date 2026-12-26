@@ -121,6 +121,15 @@ class LeaveRequestListCreateView(LeaveRequestMixin, APIView):
         serializer.is_valid(raise_exception=True)
         leave = serializer.save()
         record_audit_event(organization=self.organization, actor=request.user, action="leave.requested", target_type="LeaveRequest", target_id=leave.id)
+        from automation.models import AutomationRule
+        from automation.services import execute_resource_event
+        execute_resource_event(
+            organization=self.organization,
+            trigger=AutomationRule.Trigger.LEAVE_REQUESTED,
+            source_event_key=f"leave-requested:{leave.id}",
+            event_label=f"Leave requested: {leave.leave_type.name} ({leave.start_date} to {leave.end_date})",
+            employee=leave.employee,
+        )
         return Response(LeaveRequestSerializer(leave, context=self.get_serializer_context()).data, status=status.HTTP_201_CREATED)
 
 
@@ -142,6 +151,18 @@ class LeaveRequestActionView(LeaveRequestMixin, APIView):
             updated = review_leave_request(leave=leave, actor=request.user, action=action, comment=comment)
         else:
             raise ValidationError({"action": "Unknown leave request action."})
+        if action in ("approve", "reject"):
+            from automation.models import AutomationRule
+            from automation.services import execute_resource_event
+            trigger = AutomationRule.Trigger.LEAVE_APPROVED if action == "approve" else AutomationRule.Trigger.LEAVE_REJECTED
+            action_label = "approved" if action == "approve" else "rejected"
+            execute_resource_event(
+                organization=self.organization,
+                trigger=trigger,
+                source_event_key=f"leave-{action}:{updated.id}",
+                event_label=f"Leave {action_label}: {updated.leave_type.name} ({updated.start_date} to {updated.end_date})",
+                employee=updated.employee,
+            )
         return Response(LeaveRequestSerializer(updated, context=self.get_serializer_context()).data)
 
 

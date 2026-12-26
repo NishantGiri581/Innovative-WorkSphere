@@ -8,7 +8,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 from audit.services import record_audit_event
 from organizations.models import Organization, OrganizationMembership
 from people.permissions import managed_teams_for
-from team_calendar.models import CalendarFeedToken, TeamCalendarEvent
+from team_calendar.models import CalendarFeedToken, GoogleCalendarConnection, TeamCalendarEvent
 from team_calendar.serializers import TeamCalendarEventSerializer
 
 
@@ -180,3 +180,93 @@ class CalendarSubscriptionFeedView(APIView):
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class GoogleCalendarConnectionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        self.organization = get_object_or_404(
+            Organization, id=self.kwargs["organization_id"], status=Organization.Status.ACTIVE,
+        )
+        self.membership = OrganizationMembership.objects.filter(
+            organization=self.organization, user=request.user, is_active=True,
+        ).first()
+        if not self.membership:
+            raise NotFound("Organization not found.")
+
+    def get(self, request, organization_id):
+        connected = GoogleCalendarConnection.objects.filter(
+            organization=self.organization, user=request.user,
+        ).exists()
+        return Response({"connected": connected})
+
+    def post(self, request, organization_id):
+        from team_calendar.google_calendar import GoogleCalendarError, authorization_url
+
+        try:
+            url = authorization_url(organization=self.organization, user=request.user)
+        except GoogleCalendarError as exc:
+            raise ValidationError({"google_calendar": str(exc)}) from None
+        return Response({"authorization_url": url})
+
+    def delete(self, request, organization_id):
+        from team_calendar.google_calendar import GoogleCalendarError, revoke_google_calendar
+
+        connection = GoogleCalendarConnection.objects.filter(
+            organization=self.organization, user=request.user,
+        ).first()
+        if connection:
+            try:
+                revoke_google_calendar(connection=connection)
+            except GoogleCalendarError:
+                return Response({"detail": "Google access was disconnected in WorkSphere, but Google did not confirm token revocation."}, status=502)
+        return Response(status=204)
+
+
+class GoogleCalendarSyncView(GoogleCalendarConnectionView):
+    def post(self, request, organization_id):
+        from team_calendar.google_calendar import GoogleCalendarError, sync_google_calendar
+
+        connection = GoogleCalendarConnection.objects.filter(
+            organization=self.organization, user=request.user,
+        ).first()
+        if connection is None:
+            raise ValidationError({"google_calendar": "Connect your Google Calendar first."})
+        try:
+            results = sync_google_calendar(connection=connection)
+        except GoogleCalendarError as exc:
+            raise ValidationError({"google_calendar": str(exc)}) from None
+        return Response({"status": "ok", "results": results})
+
+
+class GoogleCalendarOAuthCallbackView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from team_calendar.google_calendar import GoogleCalendarError, complete_authorization
+
+        code = request.query_params.get("code", "")
+        state = request.query_params.get("state", "")
+        if request.query_params.get("error"):
+            message = "Google Calendar authorization was cancelled. Return to WorkSphere and try again."
+            return HttpResponse(self._page(message), status=400, content_type="text/html; charset=utf-8")
+        try:
+            if not code or not state:
+                raise GoogleCalendarError("Google Calendar did not return an authorization code.")
+            complete_authorization(code=code, state=state)
+        except GoogleCalendarError as exc:
+            return HttpResponse(self._page(str(exc)), status=400, content_type="text/html; charset=utf-8")
+        return HttpResponse(self._page("Google Calendar connected. Return to WorkSphere and select Sync now."), content_type="text/html; charset=utf-8")
+
+    @staticmethod
+    def _page(message):
+        return (
+            "<!doctype html><html lang='en'><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>Google Calendar · WorkSphere</title>"
+            "<body style='font:16px system-ui;margin:3rem auto;max-width:38rem;padding:0 1rem'>"
+            f"<h1>{message}</h1><p>You can close this tab and return to WorkSphere.</p></body></html>"
+        )

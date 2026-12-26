@@ -3,6 +3,7 @@ import {
   acceptInvitation, addTaskDependency, cancelInvitation, clearSession, clockIn, clockOut, createTimesheet, transitionTimesheet, updateTimesheet, listAttendanceCorrections, createAttendanceCorrection, transitionAttendanceCorrection, listAttendanceMonthlySummary, listShiftPatterns, listShiftAssignments, createShiftPattern, createShiftAssignment, listLeaveBalances, createLeaveType, updateLeaveType, createLeaveRequest, transitionLeaveRequest, createAnnouncement, createAsset, createAutomationRule, createCalendarEvent, createCalendarFeed, revokeCalendarFeed, createEmployee, createEmployeeLifecycleChecklist, createEmployeeLifecycleChecklistTemplate, offboardEmployee, updateEmployeeLifecycleChecklistItem, createInvitation, deleteEmployeeDocument, disableEmployeeDocumentRetentionPolicy, downloadEmployeeDocument, createHelpdeskTicket, createHelpdeskTicketMessage, uploadHelpdeskTicketAttachment, downloadHelpdeskTicketAttachment, createMembership, createOrganization, createProject, createProjectMilestone, createTask, createTaskChecklistItem, createTaskTemplate, getEmployeeDocumentRetentionPolicy, getSession, listOrganizations, resendInvitation, uploadEmployeeDocument, updateEmployeeDocumentRetentionPolicy, updateHelpdeskSlaPolicy,
   analyticsReportExportUrl, auditEventExportUrl, timesheetExportUrl, getAnalyticsSummary, listAutomationExecutions, listAutomationRules, listNotifications, loadWorkspace, login, logout, markNotificationRead, openNotificationSocket, performTaskAction, removeAutomationRule, removeTaskChecklistItem, removeTaskDependency, removeTaskTemplate, retryAutomationExecution, restoreSession, saveSession, updateAutomationRule, updateHelpdeskTicket, updateProjectMilestone, updateTaskChecklistItem, updateTaskTemplate,
   actOnPerformanceReview, createPerformanceGoal, createPerformanceReview, getPerformanceData, updatePerformanceGoal,
+  disconnectGoogleCalendar, getGoogleCalendarConnection, startGoogleCalendarConnection, syncGoogleCalendar,
 } from './api.js'
 import { AnnouncementsView, AppFrame, AssetsView, AttendanceView, AutomationView, CalendarView, DashboardHome, DocumentsView, HelpdeskView, InvitationAcceptView, LoadingState, LoginScreen, NotificationsView, OrganizationSetup, PeopleView, ProjectsView, ReportsView, TaskListView, TimesheetsView, LeaveView, ShiftsView, PerformanceView } from './components.jsx'
 import './styles.css'
@@ -19,6 +20,7 @@ export default function App() {
   const [analytics, setAnalytics] = useState(null)
   const [performance, setPerformance] = useState({ performance_reviews: [], performance_goals: [] })
   const [calendarFeedUrl, setCalendarFeedUrl] = useState('')
+  const [googleCalendarConnected, setGoogleCalendarConnected] = useState(false)
   const [automationRules, setAutomationRules] = useState([])
   const [automationExecutions, setAutomationExecutions] = useState([])
   const [reportPeriodDays, setReportPeriodDays] = useState(30)
@@ -121,6 +123,15 @@ export default function App() {
     let active = true
     getPerformanceData(session.access, organization.id)
       .then(data => { if (active) setPerformance(data) })
+      .catch(reason => { if (active) setError(reason.message) })
+    return () => { active = false }
+  }, [view, session?.access, organization?.id])
+
+  useEffect(() => {
+    if (view !== 'calendar' || !session?.access || !organization?.id) return undefined
+    let active = true
+    getGoogleCalendarConnection(session.access, organization.id)
+      .then(result => { if (active) setGoogleCalendarConnected(Boolean(result.connected)) })
       .catch(reason => { if (active) setError(reason.message) })
     return () => { active = false }
   }, [view, session?.access, organization?.id])
@@ -588,6 +599,34 @@ export default function App() {
       await revokeCalendarFeed(session.access, organization.id)
       setCalendarFeedUrl('')
       setSuccess('Calendar subscription link revoked.')
+    } catch (reason) { setError(reason.message) }
+    finally { setBusy(false) }
+  }
+
+  const handleGoogleCalendarConnect = async () => {
+    setBusy(true); setError(''); setSuccess('')
+    try {
+      const result = await startGoogleCalendarConnection(session.access, organization.id)
+      window.location.assign(result.authorization_url)
+    } catch (reason) { setError(reason.message); setBusy(false) }
+  }
+
+  const handleGoogleCalendarSync = async () => {
+    setBusy(true); setError(''); setSuccess('')
+    try {
+      const result = await syncGoogleCalendar(session.access, organization.id)
+      const counts = result.results
+      setSuccess(`Google Calendar synced: ${counts.created} added, ${counts.updated} updated, ${counts.deleted} removed.`)
+    } catch (reason) { setError(reason.message) }
+    finally { setBusy(false) }
+  }
+
+  const handleGoogleCalendarDisconnect = async () => {
+    setBusy(true); setError(''); setSuccess('')
+    try {
+      await disconnectGoogleCalendar(session.access, organization.id)
+      setGoogleCalendarConnected(false)
+      setSuccess('Google Calendar disconnected.')
     } catch (reason) { setError(reason.message) }
     finally { setBusy(false) }
   }
@@ -1104,7 +1143,7 @@ export default function App() {
       {view === 'shifts' && <ShiftsView role={role} employees={workspace.employees || []} patterns={workspace.shift_patterns || []} assignments={workspace.shift_assignments || []} onCreatePattern={handleShiftPatternCreate} onAssign={handleShiftAssignmentCreate} busy={busy} error={error} success={success} />}
       {view === 'attendance' && <AttendanceView role={role} records={workspace.attendance || []} corrections={workspace.attendance_corrections || []} monthlySummary={workspace.attendance_summary} onCorrectionCreate={handleAttendanceCorrectionCreate} onCorrectionAction={handleAttendanceCorrectionAction} onClockIn={() => handleAttendanceAction('clock-in')} onClockOut={() => handleAttendanceAction('clock-out')} busy={busy} error={error} success={success} />}
       {view === 'helpdesk' && <HelpdeskView role={role} tickets={workspace.helpdesk_tickets || []} slaPolicy={workspace.helpdesk_sla_policy} onSlaUpdate={handleHelpdeskSlaUpdate} onCreate={handleHelpdeskCreate} onStatusUpdate={handleHelpdeskStatus} onReply={handleHelpdeskReply} onAttachmentUpload={handleHelpdeskAttachmentUpload} onAttachmentDownload={handleHelpdeskAttachmentDownload} busy={busy} error={error} success={success} />}
-      {view === 'calendar' && <CalendarView events={workspace.calendar_events || []} teams={workspace.teams || []} role={role} feedUrl={calendarFeedUrl} onFeedCreate={handleCalendarFeedCreate} onFeedRevoke={handleCalendarFeedRevoke} onCreate={handleCalendarCreate} busy={busy} error={error} success={success} />}
+      {view === 'calendar' && <CalendarView events={workspace.calendar_events || []} teams={workspace.teams || []} role={role} feedUrl={calendarFeedUrl} googleConnected={googleCalendarConnected} onGoogleConnect={handleGoogleCalendarConnect} onGoogleSync={handleGoogleCalendarSync} onGoogleDisconnect={handleGoogleCalendarDisconnect} onFeedCreate={handleCalendarFeedCreate} onFeedRevoke={handleCalendarFeedRevoke} onCreate={handleCalendarCreate} busy={busy} error={error} success={success} />}
       {view === 'announcements' && <AnnouncementsView role={role} announcements={workspace.announcements || []} onCreate={handleAnnouncementCreate} busy={busy} error={error} success={success} />}
       {view === 'assets' && <AssetsView role={role} assets={workspace.assets || []} employees={workspace.employees || []} teams={workspace.teams || []} onCreate={handleAssetCreate} busy={busy} error={error} success={success} />}
       {view === 'documents' && privateDocumentRoles.has(role) && <DocumentsView role={role} employees={workspace.employees || []} documents={workspace.employee_documents || []} retentionPolicy={workspace.employee_document_retention_policy} onRetentionUpdate={handleDocumentRetentionUpdate} onRetentionDisable={handleDocumentRetentionDisable} onUpload={handleDocumentUpload} onDownload={handleDocumentDownload} onDelete={handleDocumentDelete} busy={busy} error={error} success={success} />}

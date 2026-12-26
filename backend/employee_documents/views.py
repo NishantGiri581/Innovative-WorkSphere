@@ -58,7 +58,16 @@ class EmployeeDocumentListCreateView(PrivateDocumentMixin, generics.ListCreateAP
     def perform_create(self, serializer):
         if self.membership.role not in ADMIN_ROLES | {OrganizationMembership.Role.EMPLOYEE}:
             raise PermissionDenied("Managers do not have access to private employee documents.")
-        serializer.save()
+        document = serializer.save()
+        from automation.models import AutomationRule
+        from automation.services import execute_resource_event
+        execute_resource_event(
+            organization=self.organization,
+            trigger=AutomationRule.Trigger.DOCUMENT_UPLOADED,
+            source_event_key=f"employee-document-uploaded:{document.id}",
+            event_label="Employee document uploaded",
+            employee=document.employee,
+        )
 
 
 class EmployeeDocumentDetailView(PrivateDocumentMixin, APIView):

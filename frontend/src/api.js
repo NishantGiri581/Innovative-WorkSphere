@@ -340,6 +340,22 @@ export function revokeCalendarFeed(token, organizationId) {
   return request(`/organizations/${organizationId}/calendar/feed-token/`, { token, method: 'DELETE' })
 }
 
+export function getGoogleCalendarConnection(token, organizationId) {
+  return request(`/organizations/${organizationId}/calendar/google/connection/`, { token })
+}
+
+export function startGoogleCalendarConnection(token, organizationId) {
+  return request(`/organizations/${organizationId}/calendar/google/connection/`, { token, method: 'POST' })
+}
+
+export function syncGoogleCalendar(token, organizationId) {
+  return request(`/organizations/${organizationId}/calendar/google/sync/`, { token, method: 'POST', body: {} })
+}
+
+export function disconnectGoogleCalendar(token, organizationId) {
+  return request(`/organizations/${organizationId}/calendar/google/connection/`, { token, method: 'DELETE' })
+}
+
 export function createCalendarEvent(token, organizationId, values) {
   return request(`/organizations/${organizationId}/calendar/events/`, { token, method: 'POST', body: values })
 }

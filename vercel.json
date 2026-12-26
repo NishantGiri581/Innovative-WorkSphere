@@ -24,6 +24,12 @@
       "destination": { "service": "frontend" }
     }
   ],
+  "crons": [
+    {
+      "path": "/api/v1/internal/scheduled-work/",
+      "schedule": "*/15 * * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

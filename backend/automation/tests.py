@@ -18,11 +18,14 @@ class DeadlineAutomationCommandTests(TestCase):
         from unittest.mock import patch
 
         output = StringIO()
-        with patch("automation.management.commands.run_task_deadline_automation.run_due_deadline_rules", return_value=2) as scan:
+        with (
+            patch("automation.management.commands.run_task_deadline_automation.run_due_deadline_rules", return_value=2) as scan,
+            patch("automation.management.commands.run_task_deadline_automation.dispatch_pending_automation_emails", return_value=1),
+        ):
             call_command("run_task_deadline_automation", stdout=output)
 
         scan.assert_called_once_with()
-        self.assertIn("Created 2 task deadline automation execution(s).", output.getvalue())
+        self.assertIn("Created 2 task deadline automation execution(s); sent 1 automation email(s).", output.getvalue())
 
     def test_command_rejects_a_negative_poll_interval(self):
         with self.assertRaises(CommandError):
@@ -194,6 +197,94 @@ class TaskAutomationApiTests(TestCase):
         self.assertEqual(execution.recipient_count, 1)
         notice = Notification.objects.get(event_key__startswith=f"automation:{execution.rule_id}:")
         self.assertEqual(notice.recipient, self.manager)
+
+    def test_leave_event_uses_idempotent_resource_automation(self):
+        from automation.models import AutomationExecution, AutomationRule
+        from automation.services import execute_resource_event
+
+        self.create_rule(name="Leave request update", trigger="LEAVE_REQUESTED")
+        event_key = "leave-requested:leave-123"
+        for _ in range(2):
+            execute_resource_event(
+                organization=self.org,
+                trigger=AutomationRule.Trigger.LEAVE_REQUESTED,
+                source_event_key=event_key,
+                event_label="Leave requested: Annual leave (2026-12-28 to 2026-12-29)",
+                employee=self.employee_profile,
+            )
+
+        execution = AutomationExecution.objects.get(rule__name="Leave request update")
+        notification = Notification.objects.get(kind=Notification.Kind.WORKFLOW)
+        self.assertIsNone(execution.task_id)
+        self.assertEqual(execution.employee, self.employee_profile)
+        self.assertEqual(execution.status, AutomationExecution.Status.SUCCEEDED)
+        self.assertEqual(notification.recipient, self.employee)
+        self.assertEqual(AutomationExecution.objects.filter(rule=execution.rule).count(), 1)
+
+    def test_resource_event_can_notify_responsible_manager(self):
+        from automation.models import AutomationExecution
+        from automation.services import execute_resource_event
+
+        self.create_rule(name="Asset assigned update", trigger="ASSET_ASSIGNED", recipient="MANAGER")
+        execute_resource_event(
+            organization=self.org,
+            trigger="ASSET_ASSIGNED",
+            source_event_key="asset-assigned:asset-1",
+            event_label="Asset assigned: Laptop",
+            employee=self.employee_profile,
+            team=self.team,
+        )
+
+        execution = AutomationExecution.objects.get(rule__name="Asset assigned update")
+        notification = Notification.objects.get(kind=Notification.Kind.WORKFLOW)
+        self.assertEqual(execution.status, AutomationExecution.Status.SUCCEEDED)
+        self.assertEqual(execution.recipient_count, 1)
+        self.assertEqual(notification.recipient, self.manager)
+
+    def test_email_action_queues_delivery_and_dispatches_with_configured_backend(self):
+        from django.core import mail
+        from automation.models import AutomationEmailDelivery
+        from automation.services import dispatch_pending_automation_emails, execute_resource_event
+        from automation.models import AutomationRule
+
+        self.create_rule(name="Leave email", trigger="LEAVE_REQUESTED", action="EMAIL")
+        execute_resource_event(
+            organization=self.org,
+            trigger=AutomationRule.Trigger.LEAVE_REQUESTED,
+            source_event_key="leave-requested:email-123",
+            event_label="Leave requested: Annual leave",
+            employee=self.employee_profile,
+        )
+        delivery = AutomationEmailDelivery.objects.get(execution__rule__name="Leave email")
+        self.assertEqual(delivery.status, AutomationEmailDelivery.Status.PENDING)
+        self.assertFalse(Notification.objects.filter(kind=Notification.Kind.WORKFLOW).exists())
+
+        with self.settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", DEFAULT_FROM_EMAIL="accounts@example.test"):
+            self.assertEqual(dispatch_pending_automation_emails(), 1)
+
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, AutomationEmailDelivery.Status.SENT)
+        self.assertEqual(mail.outbox[-1].to, [self.employee.email])
+        self.assertIn("Leave requested: Annual leave", mail.outbox[-1].body)
+
+    def test_email_delivery_does_not_report_console_backend_as_sent(self):
+        from automation.models import AutomationEmailDelivery, AutomationRule
+        from automation.services import dispatch_pending_automation_emails, execute_resource_event
+
+        self.create_rule(name="Leave email", trigger="LEAVE_REQUESTED", action="EMAIL")
+        execute_resource_event(
+            organization=self.org,
+            trigger=AutomationRule.Trigger.LEAVE_REQUESTED,
+            source_event_key="leave-requested:no-email-123",
+            event_label="Leave requested: Annual leave",
+            employee=self.employee_profile,
+        )
+        with self.settings(EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend"):
+            self.assertEqual(dispatch_pending_automation_emails(), 0)
+
+        delivery = AutomationEmailDelivery.objects.get(execution__rule__name="Leave email")
+        self.assertEqual(delivery.status, AutomationEmailDelivery.Status.FAILED)
+        self.assertIn("not configured", delivery.last_error)
 
     def test_disabled_rule_is_not_executed(self):
         self.create_rule(is_enabled=False)

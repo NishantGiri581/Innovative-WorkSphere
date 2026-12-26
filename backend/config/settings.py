@@ -81,6 +81,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 REDIS_URL = os.environ.get("REDIS_URL")
+CRON_SECRET = os.environ.get("CRON_SECRET", "")
 ALLOW_IN_MEMORY_CHANNEL_LAYER = os.environ.get("ALLOW_IN_MEMORY_CHANNEL_LAYER", "False").lower() == "true"
 if not DEBUG and not REDIS_URL and not ALLOW_IN_MEMORY_CHANNEL_LAYER:
     raise ImproperlyConfigured("Set REDIS_URL or explicitly allow the in-memory channel layer.")
@@ -218,6 +219,12 @@ SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get("SECURE_HSTS_INCLUDE_SUBDOMAINS", "False").lower() == "true"
 SECURE_HSTS_PRELOAD = os.environ.get("SECURE_HSTS_PRELOAD", "False").lower() == "true"
 FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://127.0.0.1:5174")
+GOOGLE_CALENDAR_CLIENT_ID = os.environ.get("GOOGLE_CALENDAR_CLIENT_ID", "")
+GOOGLE_CALENDAR_CLIENT_SECRET = os.environ.get("GOOGLE_CALENDAR_CLIENT_SECRET", "")
+GOOGLE_CALENDAR_REDIRECT_URI = os.environ.get(
+    "GOOGLE_CALENDAR_REDIRECT_URI",
+    f"{FRONTEND_BASE_URL.rstrip('/')}/api/v1/calendar/google/callback/",
+)
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "accounts@worksphere.local")
 EMAIL_BACKEND = os.environ.get(
     "EMAIL_BACKEND",

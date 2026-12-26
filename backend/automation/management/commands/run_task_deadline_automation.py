@@ -2,7 +2,7 @@ import time
 
 from django.core.management.base import BaseCommand, CommandError
 
-from automation.services import run_due_deadline_rules
+from automation.services import dispatch_pending_automation_emails, run_due_deadline_rules
 
 
 class Command(BaseCommand):
@@ -21,7 +21,8 @@ class Command(BaseCommand):
         while True:
             try:
                 created = run_due_deadline_rules()
-                self.stdout.write(f"Created {created} task deadline automation execution(s).")
+                emails = dispatch_pending_automation_emails(limit=100)
+                self.stdout.write(f"Created {created} task deadline automation execution(s); sent {emails} automation email(s).")
             except Exception as exc:
                 self.stderr.write(f"Task deadline automation run failed ({exc.__class__.__name__}).")
                 if not poll_interval:

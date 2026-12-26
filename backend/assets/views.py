@@ -42,7 +42,18 @@ class AssetListCreateView(AssetScopeMixin, generics.ListCreateAPIView):
     def perform_create(self, serializer):
         if self.membership.role not in MANAGEMENT_ROLES | TEAM_ROLES:
             raise PermissionDenied("Only management roles can register assets.")
-        serializer.save()
+        asset = serializer.save()
+        if asset.assigned_to_id:
+            from automation.models import AutomationRule
+            from automation.services import execute_resource_event
+            execute_resource_event(
+                organization=self.organization,
+                trigger=AutomationRule.Trigger.ASSET_ASSIGNED,
+                source_event_key=f"asset-assigned:{asset.id}:{asset.assigned_to_id}",
+                event_label=f"Asset assigned: {asset.name}",
+                employee=asset.assigned_to,
+                team=asset.team,
+            )
 
 
 class AssetDetailView(AssetScopeMixin, generics.RetrieveUpdateAPIView):
@@ -52,4 +63,16 @@ class AssetDetailView(AssetScopeMixin, generics.RetrieveUpdateAPIView):
     def perform_update(self, serializer):
         if self.membership.role not in MANAGEMENT_ROLES | TEAM_ROLES:
             raise PermissionDenied("Only management roles can update asset assignments.")
-        serializer.save()
+        previous_assignee_id = serializer.instance.assigned_to_id
+        asset = serializer.save()
+        if asset.assigned_to_id and asset.assigned_to_id != previous_assignee_id:
+            from automation.models import AutomationRule
+            from automation.services import execute_resource_event
+            execute_resource_event(
+                organization=self.organization,
+                trigger=AutomationRule.Trigger.ASSET_ASSIGNED,
+                source_event_key=f"asset-assigned:{asset.id}:{asset.assigned_to_id}:{asset.updated_at.isoformat()}",
+                event_label=f"Asset assigned: {asset.name}",
+                employee=asset.assigned_to,
+                team=asset.team,
+            )
