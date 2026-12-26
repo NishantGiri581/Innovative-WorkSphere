@@ -614,7 +614,7 @@ tbody tr:hover { background: #f7f9f5; }
 }
 .login-card {
   width: min(100%, 29rem);
-  background: rgba(255, 255, 255, .78);
+  background: rgba(255, 255, 255, .42);
   -webkit-backdrop-filter: blur(16px) saturate(1.08);
   backdrop-filter: blur(16px) saturate(1.08);
   box-shadow: 0 24px 70px rgba(17, 31, 26, .2);
