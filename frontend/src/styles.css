@@ -563,3 +563,147 @@ tbody tr:hover { background: #f7f9f5; }
   .login-card { animation: none; }
   .metric-card, .button, .nav-item, .login-card input { transition: none; }
 }
+
+/* Keep the module banner flush with the workspace edges at every viewport size. */
+.main-content {
+  max-width: none;
+}
+.module-guide {
+  position: relative;
+  min-height: 8rem;
+  margin: -1.75rem calc(-1 * clamp(1.25rem, 3vw, 3.25rem)) 1.5rem;
+  border: 0;
+  border-left: 0;
+  border-radius: 0;
+  padding: 1.15rem clamp(1.25rem, 3vw, 3.25rem);
+  background: linear-gradient(112deg, #173b35 0%, #214b40 58%, #315b48 100%);
+  color: #f4f7f0;
+}
+.module-guide::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(26vw, 22rem);
+  height: 100%;
+  background: linear-gradient(115deg, transparent, rgba(198, 238, 129, .12));
+  content: '';
+  pointer-events: none;
+}
+.module-guide .eyebrow,
+.module-guide h2,
+.module-guide-copy > p:last-child {
+  color: inherit;
+}
+.module-guide .eyebrow { color: #c6ee81; }
+.module-guide-copy > p:last-child { color: #d6e1d9; }
+.module-guide-action {
+  position: relative;
+  z-index: 1;
+  border-color: rgba(255, 255, 255, .35);
+  background: rgba(255, 255, 255, .1);
+  color: white;
+}
+.module-guide-action:hover { background: rgba(255, 255, 255, .18); }
+
+/* Translucent sign-in surface keeps the office image visible behind the form. */
+.login-shell {
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vh, 2.5rem) 1.25rem;
+}
+.login-card {
+  width: min(100%, 29rem);
+  background: rgba(255, 255, 255, .78);
+  -webkit-backdrop-filter: blur(16px) saturate(1.08);
+  backdrop-filter: blur(16px) saturate(1.08);
+  box-shadow: 0 24px 70px rgba(17, 31, 26, .2);
+}
+
+/* Tables and long labels scroll or wrap inside the page instead of widening it. */
+.app-frame,
+.main-content,
+.module-guide-copy,
+.task-card,
+.project-card,
+.workload-card,
+.report-panel { min-width: 0; }
+.table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap table { min-width: 36rem; }
+input, select, textarea, button, a { max-width: 100%; }
+.task-card-top,
+.section-heading,
+.page-heading,
+.attendance-history > header,
+.workload-heading { min-width: 0; }
+
+@media (max-width: 1080px) and (min-width: 761px) {
+  .module-guide {
+    margin: -1.75rem -1.5rem 1.4rem;
+    padding-inline: 1.5rem;
+  }
+  .main-content { padding-inline: 1.5rem; }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task-filter-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .employee-filter-panel { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  .login-shell {
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: 1rem .85rem;
+  }
+  .login-card {
+    width: min(100%, 27rem);
+    padding: 1.5rem 1.3rem 1.25rem;
+  }
+  .main-content { padding: 1.25rem .85rem 2.25rem; }
+  .module-guide {
+    min-height: 0;
+    margin: -1.25rem -.85rem 1.25rem;
+    padding: 1rem .95rem;
+  }
+  .module-guide::after { width: 35%; }
+  .module-guide-action { width: auto; max-width: 100%; }
+  .sidebar-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-top: .35rem;
+  }
+  .user-card { min-width: 0; border-top: 0; padding: .3rem .1rem; }
+  .user-meta strong { max-width: 10rem; }
+  .signout { min-height: 2rem; }
+  .page-heading,
+  .section-heading { flex-wrap: wrap; }
+  .page-heading > :last-child,
+  .section-heading > :last-child { max-width: 100%; }
+  .report-filters { grid-template-columns: minmax(0, 1fr); }
+  .report-actions { align-items: stretch; flex-direction: column; }
+  .report-actions > * { width: 100%; }
+  .task-card-top { align-items: flex-start; flex-wrap: wrap; }
+  .task-summary { flex-wrap: wrap; }
+  .task-summary-title { min-width: 0; }
+  .attendance-clock-card .button,
+  .create-form > .button,
+  .timesheets-header-actions > .button { width: 100%; }
+  .timesheets-header-actions { align-items: stretch; flex-direction: column; width: 100%; }
+  .invitation-share-actions { align-items: stretch; flex-direction: column; }
+  .template-list li { align-items: flex-start; flex-direction: column; }
+  .template-actions { flex-wrap: wrap; }
+}
+
+@media (max-width: 420px) {
+  .login-card { padding: 1.25rem 1rem 1.1rem; }
+  .login-card-brand { margin-bottom: 1.1rem; }
+  .login-card h1 { font-size: 1.75rem; }
+  .module-guide { padding-inline: .8rem; }
+  .module-guide-action { width: 100%; }
+  .main-nav { scrollbar-width: none; }
+  .main-nav::-webkit-scrollbar { display: none; }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric-card { min-height: 6.4rem; }
+  .metric-card strong { font-size: 1.65rem; }
+}
