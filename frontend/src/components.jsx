@@ -154,7 +154,7 @@ export function AppFrame({ organization, role, view, setView, email, onLogout, u
     </aside>
     {menuOpen && <button className="drawer-scrim" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
     <main className="main-content">
-      <section className="module-guide" aria-label="Module guide" aria-live="polite">
+      <section className={`module-guide module-guide-${view}`} aria-label="Module guide" aria-live="polite">
         <div className="module-guide-copy">
           <p className="eyebrow">AREA GUIDE</p>
           <h2>How {moduleGuide.title} works</h2>
@@ -164,7 +164,7 @@ export function AppFrame({ organization, role, view, setView, email, onLogout, u
           {moduleGuide.actionLabel}<span aria-hidden="true">→</span>
         </button>
       </section>
-      {children}
+      <div className="page-content">{children}</div>
     </main>
   </div>
 }

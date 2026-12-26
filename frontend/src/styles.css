@@ -995,3 +995,60 @@ input, select, textarea, button, a { max-width: 100%; }
   }
   .module-guide { margin: -1.25rem -1.25rem 1.35rem; padding-inline: 1.25rem; }
 }
+
+/* Full-bleed photo banners: no top or side margins at any viewport. */
+.main-content { padding: 0; }
+.module-guide {
+  width: 100%;
+  min-height: 12rem;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  padding: 1.5rem clamp(1.5rem, 4vw, 4.5rem);
+  background-color: #173b35;
+  background-position: center 48%;
+  background-repeat: no-repeat;
+  background-size: cover;
+  color: #f4f7f0;
+}
+.module-guide::after {
+  inset: 0;
+  width: auto;
+  background: linear-gradient(90deg, rgba(14, 39, 34, .88) 0%, rgba(14, 39, 34, .65) 42%, rgba(14, 39, 34, .14) 100%);
+}
+.module-guide-copy { position: relative; z-index: 1; max-width: 55rem; }
+.module-guide .eyebrow { color: #c6ee81; }
+.module-guide h2 { color: #fff; font-size: clamp(1.2rem, 2vw, 1.55rem); }
+.module-guide-copy > p:last-child { color: #e0e8e1; }
+.page-content { min-width: 0; padding: 0 clamp(1.5rem, 4vw, 4.5rem) 4rem; }
+.module-guide-overview { background-image: url('/banners/overview.jpg'); }
+.module-guide-projects { background-image: url('/banners/projects.jpg'); }
+.module-guide-inbox { background-image: url('/banners/inbox.jpg'); }
+.module-guide-helpdesk { background-image: url('/banners/helpdesk.jpg'); }
+.module-guide-announcements { background-image: url('/banners/announcements.jpg'); }
+.module-guide-assets { background-image: url('/banners/assets.jpg'); }
+.module-guide-documents { background-image: url('/banners/documents.jpg'); }
+.module-guide-calendar { background-image: url('/banners/calendar.jpg'); }
+.module-guide-performance { background-image: url('/banners/performance.jpg'); }
+.module-guide-leave { background-image: url('/banners/leave.jpg'); }
+.module-guide-timesheets { background-image: url('/banners/timesheets.jpg'); }
+.module-guide-shifts { background-image: url('/banners/shifts.jpg'); }
+.module-guide-attendance { background-image: url('/banners/attendance.jpg'); }
+.module-guide-people { background-image: url('/banners/people.jpg'); }
+.module-guide-reports { background-image: url('/banners/reports.jpg'); }
+.module-guide-automation { background-image: url('/banners/automation.jpg'); }
+.module-guide-tasks { background-image: url('/banners/tasks.jpg'); }
+.module-guide-approvals { background-image: url('/banners/approvals.jpg'); }
+
+@media (max-width: 1080px) {
+  .page-content { padding: 0 1.25rem 2.5rem; }
+  .module-guide { min-height: 11rem; padding-inline: 1.25rem; }
+}
+
+@media (max-width: 760px) {
+  .page-content { padding: 0 .85rem 2rem; }
+  .module-guide { min-height: 10.5rem; padding: 1rem .85rem; }
+  .module-guide { align-items: flex-start; flex-direction: column; gap: .7rem; }
+  .module-guide-action { width: auto; }
+}
