@@ -710,6 +710,7 @@ input, select, textarea, button, a { max-width: 100%; }
 }
 
 /* Use a compact top navigation on tablets and phones; avoid a half-width rail. */
+.mobile-menu-toggle { display: none; }
 @media (max-width: 1080px) {
   .app-frame {
     display: flex;
@@ -728,23 +729,51 @@ input, select, textarea, button, a { max-width: 100%; }
     overflow: visible;
     padding: .75rem 1.25rem .65rem;
   }
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+  }
   .brand { padding: 0 0 .45rem; }
+  .mobile-menu-toggle {
+    display: inline-flex;
+    min-height: 2.45rem;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    border: 1px solid #4c7062;
+    border-radius: .5rem;
+    padding: 0 .8rem;
+    background: #21483f;
+    color: #f3f6f1;
+    font-size: .76rem;
+    font-weight: 700;
+  }
+  .mobile-menu-glyph { font-size: 1rem; line-height: 1; }
   .workspace-label,
   .workspace-chip { display: none; }
   .main-nav {
-    display: flex;
+    display: none;
     width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    gap: .3rem;
-    margin: 0;
-    padding: .2rem 0 .35rem;
+    max-height: min(60vh, 34rem);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    gap: .2rem;
+    margin: .35rem 0 .45rem;
+    border-top: 1px solid #34574c;
+    border-bottom: 1px solid #34574c;
+    padding: .45rem 0;
+    scrollbar-color: #54776b #173b35;
     scrollbar-width: thin;
   }
+  .main-nav.menu-open { display: grid; }
   .nav-item {
-    min-height: 2.45rem;
-    flex: 0 0 auto;
-    padding-inline: .7rem;
+    width: 100%;
+    min-height: 2.7rem;
+    justify-content: flex-start;
+    padding-inline: .75rem;
     font-size: .75rem;
     white-space: nowrap;
   }
@@ -779,9 +808,9 @@ input, select, textarea, button, a { max-width: 100%; }
 @media (max-width: 760px) {
   .sidebar { padding: .65rem .85rem .5rem; }
   .brand { padding-bottom: .35rem; }
-  .main-nav { gap: .2rem; padding-bottom: .25rem; }
-  .nav-item { min-height: 2.3rem; padding-inline: .6rem; font-size: .7rem; }
-  .nav-glyph { display: none; }
+  .main-nav { gap: .15rem; }
+  .nav-item { min-height: 2.55rem; padding-inline: .65rem; font-size: .72rem; }
+  .nav-glyph { display: inline-grid; }
   .sidebar-bottom { gap: .4rem; }
   .user-card { border-top: 0; padding: .25rem .1rem; }
   .user-meta strong { max-width: 9rem; }

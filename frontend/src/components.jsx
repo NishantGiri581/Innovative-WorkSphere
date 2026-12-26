@@ -90,6 +90,7 @@ export function OrganizationSetup({ onCreate, error, busy }) {
 }
 
 export function AppFrame({ organization, role, view, setView, email, onLogout, unreadCount = 0, children }) {
+  const [menuOpen, setMenuOpen] = useState(false)
   const canManage = managementRoles.has(role)
   const moduleGuide = getModuleGuide(view, role)
   const navigation = [
@@ -114,13 +115,25 @@ export function AppFrame({ organization, role, view, setView, email, onLogout, u
   ]
   return <div className="app-frame">
     <aside className="sidebar">
-      <a className="brand" href="#overview" onClick={event => { event.preventDefault(); setView('overview') }}>
-        <span className="brand-mark">W</span><span>worksphere</span>
-      </a>
+      <div className="sidebar-header">
+        <a className="brand" href="#overview" onClick={event => { event.preventDefault(); setMenuOpen(false); setView('overview') }}>
+          <span className="brand-mark">W</span><span>worksphere</span>
+        </a>
+        <button
+          className="mobile-menu-toggle"
+          type="button"
+          aria-expanded={menuOpen}
+          aria-controls="workspace-navigation"
+          onClick={() => setMenuOpen(open => !open)}
+        >
+          <span>{menuOpen ? 'Close menu' : 'Menu'}</span>
+          <span className="mobile-menu-glyph" aria-hidden="true">{menuOpen ? '×' : '☰'}</span>
+        </button>
+      </div>
       <div className="workspace-label">WORKSPACE</div>
       <div className="workspace-chip"><span className="workspace-avatar">{organization.name.slice(0, 1).toUpperCase()}</span><span className="workspace-name">{organization.name}</span><span className="chevron">⌄</span></div>
-      <nav aria-label="Main navigation" className="main-nav">
-        {navigation.map(item => <button key={item.key} className={`nav-item ${view === item.key ? 'is-active' : ''}`} aria-current={view === item.key ? 'page' : undefined} onClick={() => setView(item.key)}>
+      <nav id="workspace-navigation" aria-label="Main navigation" className={`main-nav ${menuOpen ? 'menu-open' : ''}`}>
+        {navigation.map(item => <button key={item.key} className={`nav-item ${view === item.key ? 'is-active' : ''}`} aria-current={view === item.key ? 'page' : undefined} onClick={() => { setMenuOpen(false); setView(item.key) }}>
           <span className="nav-glyph" aria-hidden="true">{item.glyph}</span>{item.label}
         </button>)}
       </nav>
