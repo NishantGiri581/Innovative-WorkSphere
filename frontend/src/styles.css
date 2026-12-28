@@ -1326,3 +1326,101 @@ td, .attendance-history > ul > li { border-color: #e5ebee; color: #263d50; }
 .overview-task-marker { background: #e8f6f4; color: #087e77; }
 .review-marker { background: #e9f1fb; color: #2b6fb2; }
 .overdue-marker { background: #fdebe9; color: #a43e37; }
+
+/* Black WorkSphere theme with high contrast Poppins typography. */
+:root {
+  color-scheme: dark;
+  color: #f7f9fa;
+  background: #080a0c;
+  --ink: #f7f9fa;
+  --muted: #b6c0c7;
+  --line: #293238;
+  --paper: #12171b;
+  --forest: #18b7a5;
+  --leaf: #18b7a5;
+  --moss: #152523;
+  --amber: #f0bd68;
+  --red: #ff948d;
+}
+body, .app-frame, .main-content, .setup-shell, .loading-shell { background: #080a0c; color: #f7f9fa; }
+.sidebar { background: #050709; color: #f7f9fa; scrollbar-color: #3a464c #050709; }
+.brand { color: #fff; }
+.workspace-label, .user-meta small, .signout { color: #c1cbd1; }
+.workspace-chip { border-color: #2b3940; background: #11191d; }
+.workspace-avatar, .user-avatar, .person-avatar { background: #20343a; color: #e9ffff; }
+.user-card { border-color: #27343a; }
+.nav-item { color: #e2e8eb; }
+.nav-item:hover, .sidebar.is-open .mobile-menu-toggle { background: #152126; color: #fff; }
+.nav-item.is-active { background: #18b7a5; color: #041413; }
+.mobile-menu-toggle { border-color: #34454a; background: #11191d; color: #fff; }
+.main-content { background: #080a0c; }
+.module-guide { border-color: #263a3b; border-left-color: #18b7a5; background: #101819; }
+.module-guide .eyebrow, .overview-panel-heading .eyebrow { color: #63d8ce; }
+.module-guide h2, .page-heading h1, .section-heading h2, .page-content { color: #f7f9fa; }
+.module-guide-copy > p:last-child, .page-heading .muted, .muted, .eyebrow { color: #c0cbd0; }
+.button-primary { background: #18b7a5; color: #041413; }
+.button-primary:hover:not(:disabled) { background: #39cbbb; }
+.button-secondary { border-color: #344148; background: #151b1f; color: #f7f9fa; }
+.button-secondary:hover:not(:disabled) { border-color: #527273; background: #1b2529; }
+.button-danger { border-color: #563532; background: #241715; color: #ffaaa3; }
+input, select, textarea, .report-period select, .report-filters input, .report-filters select,
+.attendance-filter-panel input, .attendance-filter-panel select,
+.ticket-status-field select, .ticket-reply-form textarea, .invitation-share-actions input {
+  border-color: #354147; background: #0e1316; color: #fff;
+}
+input::placeholder, textarea::placeholder { color: #aab5bb; opacity: 1; }
+input:focus, select:focus, textarea:focus { border-color: #35c7b8; }
+.login-shell { background-color: #080a0c; }
+.login-card, .setup-card { border-color: #303a3f; background: rgba(16,20,23,.97); color: #f7f9fa; box-shadow: 0 20px 55px rgba(0,0,0,.38); }
+.login-panel h1, .setup-card h1 { color: #fff; }
+.login-panel label, .setup-card label, .create-form label, .evidence-form label, .review-form label { color: #eef2f4; }
+.login-card input { border-color: #354147; background: #0e1316; color: #fff; }
+.login-card input:focus { border-color: #35c7b8; background: #101719; box-shadow: 0 0 0 3px rgba(24,183,165,.16); }
+.login-password-toggle, .login-footnote span { color: #63d8ce; }
+.login-password-toggle:hover { background: #182323; }
+.login-footnote { color: #c1cbd1; }
+.setup-shell { background: #080a0c; }
+.login-side-note { background: #111a1c; color: #f7f9fa; }
+.login-brand { color: #fff; }
+.metric-card, .compact-list, .workload-card, .attendance-clock-card, .attendance-history,
+.attendance-summary-grid article, .create-panel, .task-card, .task-filter-panel,
+.employee-filter-panel, .task-filter-empty, .project-card, .table-wrap, .timesheet-form,
+.report-panel, .report-section, .calendar-event-card, .create-form, .automation-rule-card,
+.template-panel, .invitation-share-card, .employee-id-card, .milestone-create,
+.report-filters, .overview-panel, .overview-summary-strip {
+  border-color: #293238; background: #12171b; color: #f7f9fa;
+}
+.metric-card strong, .overview-person-counts strong, .overview-task-list strong,
+.overview-panel-heading h2, .overview-person-title strong, .overview-summary-strip strong { color: #fff; }
+.metric-label, .metric-note, .overview-person-title span, .overview-current-task,
+.overview-task-list small, .overview-empty-copy, .overview-summary-strip { color: #bec8ce; }
+.metric-card:hover { border-color: #3d5558; box-shadow: 0 8px 20px rgba(0,0,0,.22); }
+.date-chip, .count-chip { border-color: #344148; background: #171e22; color: #f1f5f6; }
+.task-check { border-color: #315552; background: #142422; color: #63d8ce; }
+.task-blocked-note { background: #2a2115; color: #f0bd68; }
+.review-evidence, .ticket-sla { background: #192124; }
+.status-pill { background: #222b30; color: #f1f5f6; }
+.status-assigned { background: #1c2932; color: #d4e4ef; }
+.status-submitted_for_review { background: #2d2518; color: #f0bd68; }
+.status-approved, .status-active { background: #172722; color: #79dfbd; }
+.status-rejected { background: #301c1b; color: #ffaaa3; }
+.task-filter-panel label, .employee-filter-panel label, .task-meta strong,
+.task-dependency-list li, .task-checklist > ul > li, .ticket-messages p,
+.performance-list .priority-label, .project-dates strong, .project-card-top .muted { color: #e1e7ea; }
+.milestone-heading > span { background: #1b2327; color: #c0cbd0; }
+.task-progress-marker { border-color: #354147; background: #171d21; color: #f7f9fa; }
+th { background: #1a2227; color: #fff; }
+td, .attendance-history > ul > li { border-color: #293238; color: #f0f3f5; }
+.table-person small { color: #c0cbd0; }
+.overview-panel { box-shadow: none; }
+.overview-employee-row, .overview-task-list li, .overview-empty-copy,
+.overview-panel-link, .overview-summary-strip { border-color: #283237; }
+.overview-person-avatar { border-color: #315552; background: #142422; color: #63d8ce; }
+.overview-no-current, .overview-person-counts span { color: #aeb9bf; }
+.overview-review-count, .overview-panel-link, .overview-summary-strip .text-button { color: #63d8ce; }
+.overview-progress-track { background: #263136; }
+.overview-progress-track span { background: #18b7a5; }
+.overview-panel-count { border-color: #315552; background: #142422; color: #63d8ce; }
+.overview-task-marker { background: #172522; color: #63d8ce; }
+.review-marker { background: #172432; color: #9fc7ff; }
+.overdue-marker { background: #301c1b; color: #ffaaa3; }
