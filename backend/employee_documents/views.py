@@ -23,7 +23,7 @@ class PrivateDocumentMixin:
 
     def get_document_queryset(self):
         documents = EmployeeDocument.objects.filter(organization=self.organization).select_related("employee__user")
-        if self.membership.role in ADMIN_ROLES:
+        if self.membership.role in ADMIN_ROLES | {OrganizationMembership.Role.MANAGER}:
             return documents
         if self.membership.role == OrganizationMembership.Role.EMPLOYEE:
             return documents.filter(employee__user=self.request.user)
@@ -44,20 +44,20 @@ class EmployeeDocumentListCreateView(PrivateDocumentMixin, generics.ListCreateAP
         return [MultiPartParser(), FormParser()]
 
     def get_queryset(self):
-        if self.membership.role not in ADMIN_ROLES | {OrganizationMembership.Role.EMPLOYEE}:
-            raise PermissionDenied("Managers do not have access to private employee documents.")
+        if self.membership.role not in ADMIN_ROLES | {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.EMPLOYEE}:
+            raise PermissionDenied("Your organization role cannot access employee documents.")
         return self.get_document_queryset()
 
     def create(self, request, *args, **kwargs):
         # Reject unauthorized roles before parsing or validating potentially
         # sensitive multipart document contents.
-        if self.membership.role not in ADMIN_ROLES | {OrganizationMembership.Role.EMPLOYEE}:
-            raise PermissionDenied("Managers do not have access to private employee documents.")
+        if self.membership.role not in ADMIN_ROLES | {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.EMPLOYEE}:
+            raise PermissionDenied("Your organization role cannot access employee documents.")
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
-        if self.membership.role not in ADMIN_ROLES | {OrganizationMembership.Role.EMPLOYEE}:
-            raise PermissionDenied("Managers do not have access to private employee documents.")
+        if self.membership.role not in ADMIN_ROLES | {OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.EMPLOYEE}:
+            raise PermissionDenied("Your organization role cannot access employee documents.")
         document = serializer.save()
         from automation.models import AutomationRule
         from automation.services import execute_resource_event

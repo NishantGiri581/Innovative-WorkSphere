@@ -71,11 +71,11 @@ class EmployeeDocumentSerializer(serializers.ModelSerializer):
             if supplied_employee and supplied_employee.id != own_profile.id:
                 raise serializers.ValidationError({"employee_id": "Employees can upload documents only to their own profile."})
             attrs["employee"] = own_profile
-        elif membership.role in ADMIN_ROLES:
+        elif membership.role in ADMIN_ROLES | {OrganizationMembership.Role.MANAGER}:
             if not supplied_employee:
                 raise serializers.ValidationError({"employee_id": "Choose the employee this document belongs to."})
         else:
-            raise serializers.ValidationError({"detail": "Managers do not have access to private employee documents."})
+            raise serializers.ValidationError({"detail": "Your organization role cannot access employee documents."})
         if attrs["employee"].organization_id != organization.id:
             raise serializers.ValidationError({"employee_id": "Choose an employee in this organization."})
         return attrs

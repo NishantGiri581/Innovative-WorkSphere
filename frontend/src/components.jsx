@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 const managementRoles = new Set(['COMPANY_ADMIN', 'HR_ADMIN', 'MANAGER', 'TEAM_LEAD'])
 const adminRoles = new Set(['COMPANY_ADMIN', 'HR_ADMIN'])
-const privateDocumentRoles = new Set(['COMPANY_ADMIN', 'HR_ADMIN', 'EMPLOYEE'])
+const privateDocumentRoles = new Set(['COMPANY_ADMIN', 'HR_ADMIN', 'MANAGER', 'EMPLOYEE'])
 const roleNames = {
   COMPANY_ADMIN: 'Company admin', HR_ADMIN: 'HR admin', MANAGER: 'Manager', TEAM_LEAD: 'Team lead', EMPLOYEE: 'Employee',
 }
@@ -929,7 +929,8 @@ export function DocumentsView({ role, employees, documents, retentionPolicy, onR
   const [employeeId, setEmployeeId] = useState('')
   const [file, setFile] = useState(null)
   const [retentionDays, setRetentionDays] = useState(retentionPolicy?.retention_days || '')
-  const canManage = adminRoles.has(role)
+  const canManage = adminRoles.has(role) || role === 'MANAGER'
+  const canConfigureRetention = adminRoles.has(role)
   const submit = async event => {
     event.preventDefault()
     const form = event.currentTarget
@@ -943,7 +944,7 @@ export function DocumentsView({ role, employees, documents, retentionPolicy, onR
     if (saved) { setTitle(''); setCategory('OTHER'); setEmployeeId(''); setFile(null); form.reset() }
   }
   return <>
-    <header className="page-heading"><div><p className="eyebrow">PRIVATE EMPLOYEE RECORDS</p><h1>Documents</h1><p className="muted">PDF files are private to the employee and HR/company admins. Managers do not have access.</p></div><span className="count-chip">{documents.length} document{documents.length === 1 ? '' : 's'}</span></header>
+    <header className="page-heading"><div><p className="eyebrow">EMPLOYEE RECORDS</p><h1>Documents</h1><p className="muted">Managers can view and manage employee PDFs across their organization. Employees can access their own files.</p></div><span className="count-chip">{documents.length} document{documents.length === 1 ? '' : 's'}</span></header>
     <details className="create-panel" open={!documents.length}><summary><span className="create-plus">+</span><span><strong>{canManage ? 'Add an employee document' : 'Upload a private document'}</strong><small>PDF only, maximum 10 MB. Files are downloaded through authenticated API access.</small></span></summary>
       <form className="create-form" onSubmit={submit}>
         <label>Document title<input aria-label="Document title" value={title} onChange={event => setTitle(event.target.value)} maxLength={160} required /></label>
@@ -954,7 +955,7 @@ export function DocumentsView({ role, employees, documents, retentionPolicy, onR
         <button className="button button-primary" disabled={busy || !file || file.size > 10 * 1024 * 1024 || (canManage && !employeeId)}>{busy ? 'Uploading…' : 'Upload document'}</button>
       </form>
     </details>
-    {canManage && <section className="content-section"><h2>Document retention</h2><p className="muted">When enabled, PDFs are automatically deleted after the configured number of days from upload. No automatic deletion occurs until you set a policy.</p><form className="timesheet-form" onSubmit={event => { event.preventDefault(); if (retentionDays) onRetentionUpdate(retentionDays) }}><label>Keep documents for (days)<input aria-label="Document retention days" type="number" min="1" max="36500" value={retentionDays} onChange={event => setRetentionDays(event.target.value)} required /></label><div className="document-actions"><button className="button button-secondary" disabled={busy || !retentionDays}>Save retention policy</button>{retentionPolicy?.retention_days && <button type="button" className="text-button" disabled={busy} onClick={onRetentionDisable}>Disable automatic deletion</button>}</div><p className="muted">Current policy: {retentionPolicy?.retention_days ? `${retentionPolicy.retention_days} days` : 'disabled'}.</p></form></section>}
+    {canConfigureRetention && <section className="content-section"><h2>Document retention</h2><p className="muted">When enabled, PDFs are automatically deleted after the configured number of days from upload. No automatic deletion occurs until you set a policy.</p><form className="timesheet-form" onSubmit={event => { event.preventDefault(); if (retentionDays) onRetentionUpdate(retentionDays) }}><label>Keep documents for (days)<input aria-label="Document retention days" type="number" min="1" max="36500" value={retentionDays} onChange={event => setRetentionDays(event.target.value)} required /></label><div className="document-actions"><button className="button button-secondary" disabled={busy || !retentionDays}>Save retention policy</button>{retentionPolicy?.retention_days && <button type="button" className="text-button" disabled={busy} onClick={onRetentionDisable}>Disable automatic deletion</button>}</div><p className="muted">Current policy: {retentionPolicy?.retention_days ? `${retentionPolicy.retention_days} days` : 'disabled'}.</p></form></section>}
     {error && <p role="alert" className="inline-error">{error}</p>}{success && <p role="status" className="inline-success">{success}</p>}
     {documents.length ? <ul className="employee-document-list">{documents.map(item => <li className="task-card" key={item.id}><div className="task-card-top"><span className="priority-label">{item.employee_name} · {item.employee_code}</span><span className="status-pill">{documentCategories[item.category] || item.category}</span></div><h2>{item.title}</h2><p className="task-description">PDF · {Math.max(1, Math.ceil((item.file_size || 0) / 1024))} KB · Added {new Date(item.created_at).toLocaleDateString()}</p><div className="document-actions"><button className="button button-secondary" onClick={() => onDownload(item)}>Download PDF</button><button className="text-button" onClick={() => { if (window.confirm(`Delete “${item.title}”?`)) onDelete(item.id) }}>Delete</button></div></li>)}</ul> : <EmptyState title="No private documents" detail={canManage ? 'Add a PDF to an employee record.' : 'Your uploaded documents will appear here.'} />}
   </>
@@ -1123,12 +1124,15 @@ function TaskJourney({ task, role }) {
   </div>
 }
 
-export function PeopleView({ employees, memberships = [], invitations = [], teams = [], lifecycleChecklists = [], lifecycleTemplates = [], organizationName = 'WorkSphere', auditExportHref, role, onCreate, onLifecycleCreate, onLifecycleTemplateCreate, onLifecycleItemUpdate, onOffboardEmployee, onAddMember, onInvite, onCancelInvitation, onResendInvitation, error, success, busy }) {
+export function PeopleView({ employees, memberships = [], invitations = [], teams = [], lifecycleChecklists = [], lifecycleTemplates = [], organizationName = 'WorkSphere', currentUserEmail = '', auditExportHref, role, onCreate, onResetPassword, onLifecycleCreate, onLifecycleTemplateCreate, onLifecycleItemUpdate, onOffboardEmployee, onAddMember, onInvite, onCancelInvitation, onResendInvitation, error, success, busy }) {
   const [userId, setUserId] = useState('')
   const [memberEmail, setMemberEmail] = useState('')
   const [code, setCode] = useState('')
   const [designation, setDesignation] = useState('')
   const [employeeTeam, setEmployeeTeam] = useState(teams.length === 1 ? teams[0].id : '')
+  const [employeeFirstName, setEmployeeFirstName] = useState('')
+  const [employeeLastName, setEmployeeLastName] = useState('')
+  const [employeePassword, setEmployeePassword] = useState('')
   const [employeeSearch, setEmployeeSearch] = useState('')
   const [employeeStatus, setEmployeeStatus] = useState('')
   const [invitationEmail, setInvitationEmail] = useState('')
@@ -1143,6 +1147,9 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
   const [lifecycleTemplateKind, setLifecycleTemplateKind] = useState('ONBOARDING')
   const [lifecycleTemplateTitles, setLifecycleTemplateTitles] = useState('')
   const [printingEmployeeId, setPrintingEmployeeId] = useState('')
+  const [credentialEmployee, setCredentialEmployee] = useState('')
+  const [credentialPassword, setCredentialPassword] = useState('')
+  const [credentialPasswordConfirmation, setCredentialPasswordConfirmation] = useState('')
   const canCreate = adminRoles.has(role)
   const isManager = role === 'MANAGER'
   const invitationRoles = adminRoles.has(role)
@@ -1190,11 +1197,15 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
         <button className="button button-primary" disabled={busy || !userId}>Create profile</button>
       </form></details>
     </>}
-    {isManager && <details className="create-panel"><summary><span className="create-plus">+</span><span><strong>Add employee</strong><small>Enter a verified WorkSphere account. WorkSphere assigns its employee ID and adds them to the selected team.</small></span></summary><form className="create-form" onSubmit={async event => { event.preventDefault(); const saved = await onCreate({ email: memberEmail.trim(), designation, team_id: employeeTeam || null }); if (saved) { setMemberEmail(''); setDesignation('') } }}>
-      <label>Employee account email<input type="email" value={memberEmail} onChange={event => setMemberEmail(event.target.value)} required /></label>
+    {isManager && <details className="create-panel"><summary><span className="create-plus">+</span><span><strong>Create employee account</strong><small>Create the employee login, set an initial password and add an employee ID.</small></span></summary><form className="create-form" onSubmit={async event => { event.preventDefault(); const saved = await onCreate({ email: memberEmail.trim(), password: employeePassword, first_name: employeeFirstName.trim(), last_name: employeeLastName.trim(), designation, team_id: employeeTeam || null }); if (saved) { setMemberEmail(''); setEmployeePassword(''); setEmployeeFirstName(''); setEmployeeLastName(''); setDesignation('') } }}>
+      <label>Employee email / login ID<input type="email" autoComplete="email" value={memberEmail} onChange={event => setMemberEmail(event.target.value)} required /></label>
+      <label>First name<input autoComplete="given-name" value={employeeFirstName} onChange={event => setEmployeeFirstName(event.target.value)} /></label>
+      <label>Last name<input autoComplete="family-name" value={employeeLastName} onChange={event => setEmployeeLastName(event.target.value)} /></label>
+      <label>Initial password<input type="password" autoComplete="new-password" minLength="12" value={employeePassword} onChange={event => setEmployeePassword(event.target.value)} required /><small>At least 12 characters. Give it to the employee securely; the app will not show it again.</small></label>
       <label>Designation<input value={designation} onChange={event => setDesignation(event.target.value)} /></label>
-      {teams.length > 1 && <label>Managed team<select aria-label="Employee managed team" value={employeeTeam} onChange={event => setEmployeeTeam(event.target.value)} required><option value="">Choose a managed team</option>{teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
-      <button className="button button-primary" disabled={busy || !teams.length || (teams.length > 1 && !employeeTeam)}>Add employee</button>
+      {!teams.length && <p className="muted">No teams exist yet. The first employee will be added to a new General team.</p>}
+      {teams.length > 1 && <label>Team<select aria-label="Employee managed team" value={employeeTeam} onChange={event => setEmployeeTeam(event.target.value)} required><option value="">Choose a team</option>{teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
+      <button className="button button-primary" disabled={busy || (teams.length > 1 && !employeeTeam) || employeePassword.length < 12}>Create employee account</button>
     </form></details>}
     <details className="create-panel invitation-panel"><summary><span className="create-plus">+</span><span><strong>Create role access</strong><small>Invite a person to this organization with access that matches their role.</small></span></summary>
       <form className="create-form" onSubmit={async event => {
@@ -1246,9 +1257,10 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
     </div>
     <p className="employee-result-count" role="status">Showing {filteredEmployees.length} of {employees.length} employee{employees.length === 1 ? '' : 's'}</p>
     {printingEmployeeId && (() => { const employee = employees.find(item => item.id === printingEmployeeId); return employee && <section className="employee-id-card" aria-label="Employee ID card"><div className="employee-id-card-brand">{organizationName} · Employee</div><div className="employee-id-card-avatar">{(employee.first_name || employee.email || '?').slice(0, 1).toUpperCase()}</div><h2>{[employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.email}</h2><p>{employee.designation || 'Employee'}</p><dl><div><dt>Employee ID</dt><dd>{employee.employee_code}</dd></div><div><dt>Organization</dt><dd>{organizationName}</dd></div></dl><div className="employee-id-card-actions"><button className="button button-primary" onClick={() => window.print()}>Print ID card</button><button className="button button-secondary" onClick={() => setPrintingEmployeeId('')}>Close</button></div></section> })()}
-    {filteredEmployees.length ? <div className="table-wrap"><table><thead><tr><th scope="col">Employee</th><th scope="col">Employee code</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">ID card</th></tr></thead><tbody>{filteredEmployees.map(employee => <tr key={employee.id}><td><span className="table-person"><span className="person-avatar">{(employee.first_name || employee.email || '?').slice(0, 1).toUpperCase()}</span><span><strong>{[employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.email}</strong><small>{employee.email}</small></span></span></td><td>{employee.employee_code}</td><td>{employee.designation || '—'}</td><td><span className={`status-pill status-${employee.status.toLowerCase()}`}>{employee.status === 'ACTIVE' ? 'Active' : 'Inactive'}</span></td><td><button className="text-button" onClick={() => setPrintingEmployeeId(employee.id)}>View / print</button></td></tr>)}</tbody></table></div>
+    {filteredEmployees.length ? <div className="table-wrap"><table><thead><tr><th scope="col">Employee</th><th scope="col">Employee code</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">ID card</th>{isManager && <th scope="col">Access</th>}</tr></thead><tbody>{filteredEmployees.map(employee => <tr key={employee.id}><td><span className="table-person"><span className="person-avatar">{(employee.first_name || employee.email || '?').slice(0, 1).toUpperCase()}</span><span><strong>{[employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.email}</strong><small>{employee.email}</small></span></span></td><td>{employee.employee_code}</td><td>{employee.designation || '—'}</td><td><span className={`status-pill status-${employee.status.toLowerCase()}`}>{employee.status === 'ACTIVE' ? 'Active' : 'Inactive'}</span></td><td><button className="text-button" onClick={() => setPrintingEmployeeId(employee.id)}>View / print</button></td>{isManager && <td>{employee.email !== currentUserEmail && <button className="text-button" onClick={() => { setCredentialEmployee(employee.id); setCredentialPassword(''); setCredentialPasswordConfirmation('') }}>Set password</button>}</td>}</tr>)}</tbody></table></div>
       : employees.length ? <div className="task-filter-empty"><strong>No employees match these filters</strong><p>Try a different search or clear the filters to show everyone in your scope.</p><button className="button button-secondary" onClick={clearEmployeeFilters}>Clear filters</button></div>
         : <EmptyState title="No employee profiles yet" detail={canAddEmployees ? 'Add an employee to your team to get started.' : 'Create profiles after adding verified accounts to your organization.'} />}
+    {isManager && credentialEmployee && <section className="report-panel employee-password-panel" aria-labelledby="employee-password-title"><div className="section-heading"><div><h2 id="employee-password-title">Set employee password</h2><p>{employees.find(item => item.id === credentialEmployee)?.email} · Existing sessions will be signed out.</p></div><button type="button" className="button button-secondary" onClick={() => { setCredentialEmployee(''); setCredentialPassword(''); setCredentialPasswordConfirmation('') }}>Cancel</button></div><form className="create-form" onSubmit={async event => { event.preventDefault(); if (credentialPassword !== credentialPasswordConfirmation) return; const saved = await onResetPassword(credentialEmployee, credentialPassword); if (saved) { setCredentialEmployee(''); setCredentialPassword(''); setCredentialPasswordConfirmation('') } }}><label>New password<input type="password" autoComplete="new-password" minLength="12" value={credentialPassword} onChange={event => setCredentialPassword(event.target.value)} required /></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength="12" value={credentialPasswordConfirmation} onChange={event => setCredentialPasswordConfirmation(event.target.value)} required /></label>{credentialPasswordConfirmation && credentialPassword !== credentialPasswordConfirmation && <p role="alert" className="form-error">Passwords do not match.</p>}<button className="button button-primary" disabled={busy || credentialPassword.length < 12 || credentialPassword !== credentialPasswordConfirmation}>Update password</button></form></section>}
   </>
 }
 

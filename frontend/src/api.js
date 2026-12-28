@@ -619,6 +619,12 @@ export function createEmployee(token, organizationId, values) {
   return request(`/organizations/${organizationId}/employees/`, { token, method: 'POST', body: values })
 }
 
+export function resetEmployeePassword(token, organizationId, employeeId, password) {
+  return request(`/organizations/${organizationId}/employees/${employeeId}/credentials/`, {
+    token, method: 'POST', body: { password },
+  })
+}
+
 export function createTask(token, organizationId, values) {
   return request(`/organizations/${organizationId}/tasks/`, { token, method: 'POST', body: values })
 }

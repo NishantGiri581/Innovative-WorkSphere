@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.db import transaction
 from django.utils import timezone
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from audit.services import record_audit_event
 from organizations.models import OrganizationMembership
@@ -27,6 +28,7 @@ from people.serializers import (
     EmployeeLifecycleChecklistTemplateSerializer,
     EmployeeOffboardSerializer,
     ManagerEmployeeCreateSerializer,
+    ManagerEmployeePasswordSerializer,
     TeamMembershipSerializer,
     TeamSerializer,
 )
@@ -80,7 +82,12 @@ class EmployeeListCreateView(ScopedEmployeeQuerysetMixin, generics.ListCreateAPI
         serializer.is_valid(raise_exception=True)
         employee = serializer.save()
         response_serializer = EmployeeSerializer(employee, context=self.get_serializer_context())
-        return Response(response_serializer.data, status=status.HTTP_201_CREATED)
+        payload = dict(response_serializer.data)
+        team_membership = employee.team_memberships.select_related("team").first()
+        if team_membership:
+            payload["team_id"] = str(team_membership.team_id)
+            payload["team_name"] = team_membership.team.name
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 class EmployeeImportView(OrganizationScopedMixin, APIView):
@@ -108,6 +115,38 @@ class EmployeeDetailView(ScopedEmployeeQuerysetMixin, generics.RetrieveUpdateAPI
 
     def get_queryset(self):
         return self.get_scoped_employee_queryset()
+
+
+class EmployeeCredentialsView(ScopedEmployeeQuerysetMixin, APIView):
+    allow_manager_employee_create = True
+
+    @transaction.atomic
+    def post(self, request, organization_id, employee_id):
+        if self.membership.role != OrganizationMembership.Role.MANAGER:
+            raise PermissionDenied("Only a manager can set an employee password.")
+        employee = self.get_scoped_employee_queryset().select_for_update().filter(id=employee_id).select_related("user").first()
+        if employee is None:
+            raise NotFound("Employee not found.")
+        if employee.user_id == request.user.id:
+            raise PermissionDenied("Use your own account password reset flow to update your manager password.")
+        if OrganizationMembership.objects.filter(user=employee.user, is_active=True).exclude(organization=self.organization).exists():
+            raise PermissionDenied("This account belongs to another organization. Password changes must be made by its account owner.")
+        serializer = ManagerEmployeePasswordSerializer(data=request.data, context={"employee": employee})
+        serializer.is_valid(raise_exception=True)
+        user = type(employee.user).objects.select_for_update().get(pk=employee.user_id)
+        user.set_password(serializer.validated_data["password"])
+        user.save(update_fields=("password",))
+        outstanding = OutstandingToken.objects.select_for_update().filter(user=user)
+        for refresh_token in outstanding:
+            BlacklistedToken.objects.get_or_create(token=refresh_token)
+        record_audit_event(
+            organization=self.organization,
+            actor=request.user,
+            action="employee.password_reset_by_manager",
+            target_type="Employee",
+            target_id=employee.id,
+        )
+        return Response({"detail": "Employee password updated. Existing refresh sessions were revoked."}, status=status.HTTP_200_OK)
 
 
 class EmployeeOffboardView(OrganizationScopedMixin, APIView):

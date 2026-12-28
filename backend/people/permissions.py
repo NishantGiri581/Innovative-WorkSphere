@@ -12,8 +12,18 @@ MANAGEMENT_ROLES = {
 
 
 def managed_teams_for(user):
-    """Teams overseen by a manager or an explicitly assigned team lead."""
-    return Team.objects.filter(Q(manager__user=user) | Q(team_lead__user=user)).distinct()
+    """Teams overseen by the user; organization managers have organization-wide scope."""
+    manager_organizations = OrganizationMembership.objects.filter(
+        user=user,
+        is_active=True,
+        organization__status=Organization.Status.ACTIVE,
+        role=OrganizationMembership.Role.MANAGER,
+    ).values("organization_id")
+    return Team.objects.filter(
+        Q(manager__user=user)
+        | Q(team_lead__user=user)
+        | Q(organization_id__in=manager_organizations)
+    ).distinct()
 
 
 class OrganizationScopedMixin:
@@ -54,6 +64,8 @@ class ScopedEmployeeQuerysetMixin(OrganizationScopedMixin):
             OrganizationMembership.Role.MANAGER,
             OrganizationMembership.Role.TEAM_LEAD,
         }:
+            if self.membership.role == OrganizationMembership.Role.MANAGER:
+                return queryset
             return queryset.filter(team_memberships__team__in=managed_teams_for(self.request.user)).distinct()
         return queryset
 
