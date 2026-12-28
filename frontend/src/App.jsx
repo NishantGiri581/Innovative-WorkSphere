@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  acceptInvitation, addTaskDependency, cancelInvitation, clearSession, clockIn, clockOut, createTimesheet, transitionTimesheet, updateTimesheet, listAttendanceCorrections, createAttendanceCorrection, transitionAttendanceCorrection, listAttendanceMonthlySummary, listShiftPatterns, listShiftAssignments, createShiftPattern, createShiftAssignment, listLeaveBalances, createLeaveType, updateLeaveType, createLeaveRequest, transitionLeaveRequest, createAnnouncement, createAsset, createAutomationRule, createCalendarEvent, createCalendarFeed, revokeCalendarFeed, createEmployee, createEmployeeLifecycleChecklist, createEmployeeLifecycleChecklistTemplate, offboardEmployee, resetEmployeePassword, updateEmployeeLifecycleChecklistItem, createInvitation, deleteEmployeeDocument, disableEmployeeDocumentRetentionPolicy, downloadEmployeeDocument, createHelpdeskTicket, createHelpdeskTicketMessage, uploadHelpdeskTicketAttachment, downloadHelpdeskTicketAttachment, createMembership, createOrganization, createProject, createProjectMilestone, createTask, createTaskChecklistItem, createTaskTemplate, getEmployeeDocumentRetentionPolicy, getSession, listOrganizations, resendInvitation, uploadEmployeeDocument, updateEmployeeDocumentRetentionPolicy, updateHelpdeskSlaPolicy,
+  addTaskDependency, clearSession, clockIn, clockOut, createTimesheet, transitionTimesheet, updateTimesheet, listAttendanceCorrections, createAttendanceCorrection, transitionAttendanceCorrection, listAttendanceMonthlySummary, listShiftPatterns, listShiftAssignments, createShiftPattern, createShiftAssignment, listLeaveBalances, createLeaveType, updateLeaveType, createLeaveRequest, transitionLeaveRequest, createAnnouncement, createAsset, createAutomationRule, createCalendarEvent, createCalendarFeed, revokeCalendarFeed, createEmployee, createEmployeeLifecycleChecklist, createEmployeeLifecycleChecklistTemplate, offboardEmployee, resetEmployeePassword, updateEmployeeLifecycleChecklistItem, deleteEmployeeDocument, disableEmployeeDocumentRetentionPolicy, downloadEmployeeDocument, createHelpdeskTicket, createHelpdeskTicketMessage, uploadHelpdeskTicketAttachment, downloadHelpdeskTicketAttachment, createMembership, createOrganization, createProject, createProjectMilestone, createTask, createTaskChecklistItem, createTaskTemplate, getEmployeeDocumentRetentionPolicy, getSession, listOrganizations, uploadEmployeeDocument, updateEmployeeDocumentRetentionPolicy, updateHelpdeskSlaPolicy,
   analyticsReportExportUrl, auditEventExportUrl, timesheetExportUrl, getAnalyticsSummary, listAutomationExecutions, listAutomationRules, listNotifications, loadWorkspace, login, logout, markNotificationRead, openNotificationSocket, performTaskAction, removeAutomationRule, removeTaskChecklistItem, removeTaskDependency, removeTaskTemplate, retryAutomationExecution, restoreSession, saveSession, updateAutomationRule, updateHelpdeskTicket, updateProjectMilestone, updateTaskChecklistItem, updateTaskTemplate,
   actOnPerformanceReview, createPerformanceGoal, createPerformanceReview, getPerformanceData, updatePerformanceGoal,
   disconnectGoogleCalendar, getGoogleCalendarConnection, startGoogleCalendarConnection, syncGoogleCalendar,
 } from './api.js'
-import { AnnouncementsView, AppFrame, AssetsView, AttendanceView, AutomationView, CalendarView, DashboardHome, DocumentsView, HelpdeskView, InvitationAcceptView, LoadingState, LoginScreen, NotificationsView, OrganizationSetup, PeopleView, ProjectsView, ReportsView, TaskListView, TimesheetsView, LeaveView, ShiftsView, PerformanceView } from './components.jsx'
+import { AnnouncementsView, AppFrame, AssetsView, AttendanceView, AutomationView, CalendarView, DashboardHome, DocumentsView, HelpdeskView, LoadingState, LoginScreen, NotificationsView, OrganizationSetup, PeopleView, ProjectsView, ReportsView, TaskListView, TimesheetsView, LeaveView, ShiftsView, PerformanceView } from './components.jsx'
 import './styles.css'
 
 const managementRoles = new Set(['COMPANY_ADMIN', 'HR_ADMIN', 'MANAGER', 'TEAM_LEAD'])
@@ -895,11 +895,13 @@ export default function App() {
       setWorkspace(current => ({
         ...current,
         employees: [...current.employees, created],
-        teams: created.team_id && !current.teams.some(team => team.id === created.team_id)
-          ? [...current.teams, { id: created.team_id, name: created.team_name || 'General' }]
+        teams: created.team_id
+          ? current.teams.some(team => team.id === created.team_id)
+            ? current.teams.map(team => team.id === created.team_id && values.role === 'MANAGER' ? { ...team, manager_id: created.id } : team)
+            : [...current.teams, { id: created.team_id, name: created.team_name || 'General', manager_id: values.role === 'MANAGER' ? created.id : null }]
           : current.teams,
       }))
-      setSuccess(values.email ? `Employee account ${created.employee_code} created and added to your organization.` : 'Employee profile created.')
+      setSuccess(values.email ? `${values.role === 'MANAGER' ? 'Manager' : 'Employee'} account ${created.employee_code} created. Share the login email and password with them securely.` : 'Employee profile created.')
       return true
     } catch (reason) {
       setError(reason.message)
@@ -993,46 +995,6 @@ export default function App() {
       setBusy(false)
     }
   }
-
-  const handleInvitationCreate = async values => {
-    setBusy(true)
-    setError('')
-    setSuccess('')
-    try {
-      const invitation = await createInvitation(session.access, organization.id, values)
-      setWorkspace(current => ({ ...current, invitations: [invitation, ...(current.invitations || [])] }))
-      setSuccess(`Access invitation created for ${invitation.email}. Share the secure link below.`)
-      return invitation
-    } catch (reason) {
-      setError(reason.message)
-      return false
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleInvitationCancel = async invitation => {
-    setBusy(true); setError(''); setSuccess('')
-    try {
-      await cancelInvitation(session.access, organization.id, invitation.id)
-      setWorkspace(current => ({ ...current, invitations: current.invitations.map(item => item.id === invitation.id ? { ...item, status: 'CANCELLED' } : item) }))
-      setSuccess('Invitation cancelled.')
-    } catch (reason) { setError(reason.message) }
-    finally { setBusy(false) }
-  }
-
-  const handleInvitationResend = async invitation => {
-    setBusy(true); setError(''); setSuccess('')
-    try {
-      const resent = await resendInvitation(session.access, organization.id, invitation.id)
-      setWorkspace(current => ({ ...current, invitations: current.invitations.map(item => item.id === invitation.id ? resent : item) }))
-      setSuccess(`A fresh invitation link is ready for ${invitation.email}.`)
-      return resent
-    } catch (reason) { setError(reason.message) }
-    finally { setBusy(false) }
-  }
-
-  const handleInvitationAccept = async (token, password) => acceptInvitation(token, password)
 
   const handleMemberCreate = async email => {
     setBusy(true)
@@ -1129,9 +1091,6 @@ export default function App() {
     [view, workspace.tasks],
   )
 
-  const invitationRoute = window.location.pathname.replace(/\/$/, '') === '/accept-invitation'
-  const invitationToken = invitationRoute ? new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token') : null
-  if (invitationRoute) return <InvitationAcceptView token={invitationToken} onAccept={handleInvitationAccept} />
   if (!session) return <LoginScreen onSubmit={handleLogin} error={error} busy={busy} />
   if (loadingOrganizations) return <main className="loading-shell"><LoadingState /></main>
   if (!organizations.length && !organization && error) return <main className="loading-shell"><p role="alert" className="inline-error">{error}</p><button className="button button-secondary" onClick={handleLogout}>Sign in again</button></main>
@@ -1170,7 +1129,7 @@ export default function App() {
       {view === 'assets' && <AssetsView role={role} assets={workspace.assets || []} employees={workspace.employees || []} teams={workspace.teams || []} onCreate={handleAssetCreate} busy={busy} error={error} success={success} />}
       {view === 'documents' && privateDocumentRoles.has(role) && <DocumentsView role={role} employees={workspace.employees || []} documents={workspace.employee_documents || []} retentionPolicy={workspace.employee_document_retention_policy} onRetentionUpdate={handleDocumentRetentionUpdate} onRetentionDisable={handleDocumentRetentionDisable} onUpload={handleDocumentUpload} onDownload={handleDocumentDownload} onDelete={handleDocumentDelete} busy={busy} error={error} success={success} />}
       {view === 'inbox' && <NotificationsView notifications={notifications} unreadCount={unreadCount} onRead={handleNotificationRead} error={error} />}
-      {view === 'people' && managementRoles.has(role) && <PeopleView employees={workspace.employees} memberships={workspace.memberships || []} invitations={workspace.invitations || []} teams={workspace.teams || []} lifecycleChecklists={workspace.employee_lifecycle_checklists || []} lifecycleTemplates={workspace.employee_lifecycle_checklist_templates || []} organizationName={organization.name} currentUserEmail={session.email || ''} auditExportHref={auditEventExportUrl(organization.id)} role={role} onCreate={handleEmployeeCreate} onResetPassword={handleEmployeePasswordReset} onLifecycleCreate={handleLifecycleChecklistCreate} onLifecycleTemplateCreate={handleLifecycleTemplateCreate} onLifecycleItemUpdate={handleLifecycleChecklistItemUpdate} onOffboardEmployee={handleEmployeeOffboard} onAddMember={handleMemberCreate} onInvite={handleInvitationCreate} onCancelInvitation={handleInvitationCancel} onResendInvitation={handleInvitationResend} error={error} success={success} busy={busy} />}
+      {view === 'people' && managementRoles.has(role) && <PeopleView employees={workspace.employees} memberships={workspace.memberships || []} teams={workspace.teams || []} lifecycleChecklists={workspace.employee_lifecycle_checklists || []} lifecycleTemplates={workspace.employee_lifecycle_checklist_templates || []} organizationName={organization.name} currentUserEmail={session.email || ''} auditExportHref={auditEventExportUrl(organization.id)} role={role} onCreate={handleEmployeeCreate} onResetPassword={handleEmployeePasswordReset} onLifecycleCreate={handleLifecycleChecklistCreate} onLifecycleTemplateCreate={handleLifecycleTemplateCreate} onLifecycleItemUpdate={handleLifecycleChecklistItemUpdate} onOffboardEmployee={handleEmployeeOffboard} onAddMember={handleMemberCreate} error={error} success={success} busy={busy} />}
       {(view === 'tasks' || view === 'approvals') && <TaskListView tasks={visibleTasks} employees={workspace.employees} projects={workspace.projects || []} teams={workspace.teams || []} templates={workspace.task_templates || []} role={role} onAction={handleAction} onCreate={handleTaskCreate} onCreateTemplate={handleTaskTemplateCreate} onUpdateTemplate={handleTaskTemplateUpdate} onRemoveTemplate={handleTaskTemplateRemove} onAddDependency={handleTaskDependencyAdd} onRemoveDependency={handleTaskDependencyRemove} onChecklistCreate={handleTaskChecklistCreate} onChecklistUpdate={handleTaskChecklistUpdate} onChecklistRemove={handleTaskChecklistRemove} busyTask={busyTask} error={error} success={success} />}
       {view === 'people' && role === 'EMPLOYEE' && <DashboardHome organization={organization} role={role} employees={workspace.employees} tasks={workspace.tasks} onNavigate={setView} />}
     </>}

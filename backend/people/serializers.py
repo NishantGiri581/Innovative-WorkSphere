@@ -252,6 +252,7 @@ class EmployeeLifecycleChecklistTemplateSerializer(serializers.ModelSerializer):
 class ManagerEmployeeCreateSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, trim_whitespace=False, min_length=12)
+    role = serializers.ChoiceField(choices=(OrganizationMembership.Role.EMPLOYEE, OrganizationMembership.Role.MANAGER), required=False, default=OrganizationMembership.Role.EMPLOYEE)
     first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     designation = serializers.CharField(max_length=120, required=False, allow_blank=True)
@@ -262,31 +263,47 @@ class ManagerEmployeeCreateSerializer(serializers.Serializer):
         organization = self.context["organization"]
         if user and Employee.objects.filter(organization=organization, user=user).exists():
             raise serializers.ValidationError("This account already has an employee profile.")
-        if user:
-            if not user.is_active or not user.is_email_verified:
-                raise serializers.ValidationError("This email belongs to an inactive or unverified account.")
-            if OrganizationMembership.objects.filter(user=user, is_active=True).exclude(organization=organization).exists():
-                raise serializers.ValidationError("This WorkSphere account belongs to another organization. Use its existing credentials or invite a new email address.")
-            membership = OrganizationMembership.objects.filter(organization=organization, user=user).first()
-            if membership and (not membership.is_active or membership.role != OrganizationMembership.Role.EMPLOYEE):
-                raise serializers.ValidationError("This account cannot be added as an employee.")
         return value.strip().casefold()
 
     def validate(self, attrs):
         organization = self.context["organization"]
-        manager = self.context["request"].user
-        managed_teams = managed_teams_for(manager).filter(organization=organization).order_by("id")
-        team_id = attrs.get("team_id")
-        if team_id:
-            team = managed_teams.filter(id=team_id).first()
-            if team is None:
-                raise serializers.ValidationError({"team_id": "Choose a team in this organization."})
-        else:
-            if managed_teams.count() > 1:
-                raise serializers.ValidationError({"team_id": "Choose the managed team for this employee."})
-            team = managed_teams.first() if managed_teams.exists() else None
-        attrs["team"] = team
+        actor = self.context["request"].user
+        actor_role = OrganizationMembership.objects.get(organization=organization, user=actor, is_active=True).role
+        role = attrs.get("role", OrganizationMembership.Role.EMPLOYEE)
+        if actor_role not in {OrganizationMembership.Role.COMPANY_ADMIN, OrganizationMembership.Role.MANAGER}:
+            raise serializers.ValidationError({"role": "Only a company admin or manager can create login accounts."})
+        if role == OrganizationMembership.Role.MANAGER and actor_role != OrganizationMembership.Role.COMPANY_ADMIN:
+            raise serializers.ValidationError({"role": "Only a company admin can create a manager account."})
+
         user = get_user_model().objects.filter(email__iexact=attrs["email"]).first()
+        if user:
+            if not user.is_active or not user.is_email_verified:
+                raise serializers.ValidationError({"email": "This email belongs to an inactive or unverified account."})
+            if OrganizationMembership.objects.filter(user=user, is_active=True).exclude(organization=organization).exists():
+                raise serializers.ValidationError({"email": "This account belongs to another organization."})
+            membership = OrganizationMembership.objects.filter(organization=organization, user=user).first()
+            if role == OrganizationMembership.Role.MANAGER or not membership or not membership.is_active or membership.role != OrganizationMembership.Role.EMPLOYEE:
+                raise serializers.ValidationError({"email": "Use a new email address for this account role."})
+
+        team_id = attrs.get("team_id")
+        if role == OrganizationMembership.Role.MANAGER:
+            teams = organization.teams.filter(manager__isnull=True).order_by("id")
+        elif actor_role == OrganizationMembership.Role.MANAGER:
+            teams = managed_teams_for(actor).filter(organization=organization).order_by("id")
+        else:
+            teams = organization.teams.all().order_by("id")
+        if team_id:
+            team = teams.filter(id=team_id).first()
+            if team is None:
+                raise serializers.ValidationError({"team_id": "Choose an available team in this organization."})
+        elif teams.count() > 1:
+            raise serializers.ValidationError({"team_id": "Choose a team for this account."})
+        else:
+            team = teams.first()
+        if role == OrganizationMembership.Role.MANAGER and team is None and organization.teams.exists():
+            raise serializers.ValidationError({"team_id": "Choose an organization team without a manager."})
+        attrs["team"] = team
+        attrs["role"] = role
         try:
             validate_password(attrs["password"], user=user)
         except DjangoValidationError as error:
@@ -297,8 +314,9 @@ class ManagerEmployeeCreateSerializer(serializers.Serializer):
     def create(self, validated_data):
         organization = self.context["organization"]
         email = validated_data["email"]
-        manager = self.context["request"].user
+        actor = self.context["request"].user
         team = validated_data["team"]
+        role = validated_data["role"]
 
         # Serializing additions on the organization row keeps generated IDs unique
         # even when two managers submit at the same time.
@@ -309,13 +327,15 @@ class ManagerEmployeeCreateSerializer(serializers.Serializer):
             # The organization row is already locked above, which serializes
             # fallback team creation. The managed queryset uses DISTINCT joins,
             # and PostgreSQL cannot combine DISTINCT with FOR UPDATE.
-            team = managed_teams_for(manager).filter(organization=organization).first()
+            actor_role = OrganizationMembership.objects.get(organization=organization, user=actor, is_active=True).role
+            team = (managed_teams_for(actor).filter(organization=organization).first()
+                    if actor_role == OrganizationMembership.Role.MANAGER else organization.teams.order_by("id").first())
             if team is None:
-                manager_profile = Employee.objects.filter(organization=organization, user=manager, status=Employee.Status.ACTIVE).first()
-                team = Team.objects.create(organization=organization, name="General", manager=manager_profile)
+                manager_profile = Employee.objects.filter(organization=organization, user=actor, status=Employee.Status.ACTIVE).first()
+                team = Team.objects.create(organization=organization, name="General", manager=manager_profile if role == OrganizationMembership.Role.EMPLOYEE else None)
                 record_audit_event(
                     organization=organization,
-                    actor=manager,
+                    actor=actor,
                     action="team.created",
                     target_type="Team",
                     target_id=team.id,
@@ -349,44 +369,48 @@ class ManagerEmployeeCreateSerializer(serializers.Serializer):
         membership, membership_created = OrganizationMembership.objects.get_or_create(
             organization=organization,
             user=user,
-            defaults={"role": OrganizationMembership.Role.EMPLOYEE, "is_active": True},
+            defaults={"role": role, "is_active": True},
         )
-        if not membership.is_active or membership.role != OrganizationMembership.Role.EMPLOYEE:
-            raise serializers.ValidationError({"email": "This account cannot be added as an employee."})
+        if not membership.is_active or membership.role != role:
+            raise serializers.ValidationError({"email": "This account cannot be added with the selected role."})
         if membership_created:
             record_audit_event(
                 organization=organization,
-                actor=manager,
+                actor=actor,
                 action="membership.created",
                 target_type="OrganizationMembership",
                 target_id=membership.id,
                 metadata={"role": membership.role, "is_active": membership.is_active},
             )
 
+        employee_prefix = "MGR" if role == OrganizationMembership.Role.MANAGER else "EMP"
         employee_number = 1
         while Employee.objects.filter(
             organization=organization,
-            employee_code__iexact=f"EMP-{employee_number:04d}",
+            employee_code__iexact=f"{employee_prefix}-{employee_number:04d}",
         ).exists():
             employee_number += 1
         employee = Employee.objects.create(
             organization=organization,
             user=user,
-            employee_code=f"EMP-{employee_number:04d}",
+            employee_code=f"{employee_prefix}-{employee_number:04d}",
             designation=validated_data.get("designation", "").strip(),
         )
         record_audit_event(
             organization=organization,
-            actor=manager,
+            actor=actor,
             action="employee.created",
             target_type="Employee",
             target_id=employee.id,
             metadata={"status": employee.status},
         )
         team_membership = TeamMembership.objects.create(team=team, employee=employee)
+        if role == OrganizationMembership.Role.MANAGER:
+            team.manager = employee
+            team.save(update_fields=("manager", "updated_at"))
         record_audit_event(
             organization=organization,
-            actor=manager,
+            actor=actor,
             action="team.employee_added",
             target_type="TeamMembership",
             target_id=team_membership.id,

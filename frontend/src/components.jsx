@@ -1124,7 +1124,7 @@ function TaskJourney({ task, role }) {
   </div>
 }
 
-export function PeopleView({ employees, memberships = [], invitations = [], teams = [], lifecycleChecklists = [], lifecycleTemplates = [], organizationName = 'WorkSphere', currentUserEmail = '', auditExportHref, role, onCreate, onResetPassword, onLifecycleCreate, onLifecycleTemplateCreate, onLifecycleItemUpdate, onOffboardEmployee, onAddMember, onInvite, onCancelInvitation, onResendInvitation, error, success, busy }) {
+export function PeopleView({ employees, memberships = [], teams = [], lifecycleChecklists = [], lifecycleTemplates = [], organizationName = 'WorkSphere', currentUserEmail = '', auditExportHref, role, onCreate, onResetPassword, onLifecycleCreate, onLifecycleTemplateCreate, onLifecycleItemUpdate, onOffboardEmployee, onAddMember, error, success, busy }) {
   const [userId, setUserId] = useState('')
   const [memberEmail, setMemberEmail] = useState('')
   const [code, setCode] = useState('')
@@ -1133,13 +1133,9 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
   const [employeeFirstName, setEmployeeFirstName] = useState('')
   const [employeeLastName, setEmployeeLastName] = useState('')
   const [employeePassword, setEmployeePassword] = useState('')
+  const [employeeRole, setEmployeeRole] = useState('EMPLOYEE')
   const [employeeSearch, setEmployeeSearch] = useState('')
   const [employeeStatus, setEmployeeStatus] = useState('')
-  const [invitationEmail, setInvitationEmail] = useState('')
-  const [invitationTeam, setInvitationTeam] = useState('')
-  const [invitationRole, setInvitationRole] = useState('EMPLOYEE')
-  const [invitationDesignation, setInvitationDesignation] = useState('')
-  const [createdInvitation, setCreatedInvitation] = useState(null)
   const [lifecycleEmployee, setLifecycleEmployee] = useState('')
   const [lifecycleKind, setLifecycleKind] = useState('ONBOARDING')
   const [lifecycleTemplateId, setLifecycleTemplateId] = useState('')
@@ -1152,19 +1148,8 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
   const [credentialPasswordConfirmation, setCredentialPasswordConfirmation] = useState('')
   const canCreate = adminRoles.has(role)
   const isManager = role === 'MANAGER'
-  const invitationRoles = adminRoles.has(role)
-    ? [
-      { value: 'EMPLOYEE', label: 'Employee' },
-      ...(role === 'COMPANY_ADMIN' ? [{ value: 'MANAGER', label: 'Manager' }] : []),
-      { value: 'TEAM_LEAD', label: 'Team lead' },
-      ...(role === 'COMPANY_ADMIN' || role === 'HR_ADMIN' ? [{ value: 'HR_ADMIN', label: 'HR admin' }] : []),
-      ...(role === 'COMPANY_ADMIN' ? [{ value: 'COMPANY_ADMIN', label: 'Company admin' }] : []),
-    ]
-    : role === 'MANAGER'
-      ? [{ value: 'HR_ADMIN', label: 'HR admin' }, { value: 'TEAM_LEAD', label: 'Team lead' }, { value: 'EMPLOYEE', label: 'Employee' }]
-      : [{ value: 'EMPLOYEE', label: 'Employee' }]
-  const invitationNeedsTeam = ['MANAGER', 'TEAM_LEAD', 'EMPLOYEE'].includes(invitationRole)
-  const invitationTeams = teams.filter(team => invitationRole === 'MANAGER' ? !team.manager_id : invitationRole === 'TEAM_LEAD' ? !team.team_lead_id : true)
+  const accountTeams = employeeRole === 'MANAGER' ? teams.filter(team => !team.manager_id) : teams
+  const accountTeamRequired = (employeeRole === 'MANAGER' && teams.length > 0) || accountTeams.length > 1
   const canAddEmployees = canCreate || isManager
   const profiled = new Set(employees.map(employee => employee.user_id))
   const availableAccounts = memberships.filter(member => member.is_active && member.role === 'EMPLOYEE' && !profiled.has(member.user_id))
@@ -1197,38 +1182,17 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
         <button className="button button-primary" disabled={busy || !userId}>Create profile</button>
       </form></details>
     </>}
-    {isManager && <details className="create-panel"><summary><span className="create-plus">+</span><span><strong>Create employee account</strong><small>Create the employee login, set an initial password and add an employee ID.</small></span></summary><form className="create-form" onSubmit={async event => { event.preventDefault(); const saved = await onCreate({ email: memberEmail.trim(), password: employeePassword, first_name: employeeFirstName.trim(), last_name: employeeLastName.trim(), designation, team_id: employeeTeam || null }); if (saved) { setMemberEmail(''); setEmployeePassword(''); setEmployeeFirstName(''); setEmployeeLastName(''); setDesignation('') } }}>
+    {(isManager || role === 'COMPANY_ADMIN') && <details className="create-panel"><summary><span className="create-plus">+</span><span><strong>{role === 'COMPANY_ADMIN' && employeeRole === 'MANAGER' ? 'Create manager account' : 'Create employee account'}</strong><small>Create the login ID and password directly. No invite email or OTP is sent.</small></span></summary><form className="create-form" onSubmit={async event => { event.preventDefault(); const saved = await onCreate({ email: memberEmail.trim(), password: employeePassword, role: role === 'COMPANY_ADMIN' ? employeeRole : 'EMPLOYEE', first_name: employeeFirstName.trim(), last_name: employeeLastName.trim(), designation, team_id: employeeTeam || null }); if (saved) { setMemberEmail(''); setEmployeePassword(''); setEmployeeFirstName(''); setEmployeeLastName(''); setDesignation('') } }}>
+      {role === 'COMPANY_ADMIN' && <label>Account role<select aria-label="Account role" value={employeeRole} onChange={event => { const nextRole = event.target.value; setEmployeeRole(nextRole); setEmployeeTeam(nextRole === 'MANAGER' ? (teams.find(team => !team.manager_id)?.id || '') : (teams.length === 1 ? teams[0].id : '')) }}><option value="EMPLOYEE">Employee</option><option value="MANAGER">Manager</option></select></label>}
       <label>Employee email / login ID<input type="email" autoComplete="email" value={memberEmail} onChange={event => setMemberEmail(event.target.value)} required /></label>
       <label>First name<input autoComplete="given-name" value={employeeFirstName} onChange={event => setEmployeeFirstName(event.target.value)} /></label>
       <label>Last name<input autoComplete="family-name" value={employeeLastName} onChange={event => setEmployeeLastName(event.target.value)} /></label>
       <label>Initial password<input type="password" autoComplete="new-password" minLength="12" value={employeePassword} onChange={event => setEmployeePassword(event.target.value)} required /><small>At least 12 characters. Give it to the employee securely; the app will not show it again.</small></label>
       <label>Designation<input value={designation} onChange={event => setDesignation(event.target.value)} /></label>
-      {!teams.length && <p className="muted">No teams exist yet. The first employee will be added to a new General team.</p>}
-      {teams.length > 1 && <label>Team<select aria-label="Employee managed team" value={employeeTeam} onChange={event => setEmployeeTeam(event.target.value)} required><option value="">Choose a team</option>{teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
-      <button className="button button-primary" disabled={busy || (teams.length > 1 && !employeeTeam) || employeePassword.length < 12}>{busy ? 'Creating employee account…' : 'Create employee account'}</button>
+      {!teams.length && <p className="muted">No teams exist yet. A General team will be created automatically.</p>}
+      {accountTeamRequired && <label>Team<select aria-label="Employee managed team" value={employeeTeam} onChange={event => setEmployeeTeam(event.target.value)} required><option value="">Choose a team</option>{accountTeams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select>{employeeRole === 'MANAGER' && !accountTeams.length && <small className="form-help form-help-error">All teams already have a manager. Add a team from the Teams page or free one first.</small>}</label>}
+      <button className="button button-primary" disabled={busy || (accountTeamRequired && !employeeTeam) || employeePassword.length < 12}>{busy ? 'Creating account…' : role === 'COMPANY_ADMIN' && employeeRole === 'MANAGER' ? 'Create manager account' : 'Create employee account'}</button>
     </form></details>}
-    <details className="create-panel invitation-panel"><summary><span className="create-plus">+</span><span><strong>Create role access</strong><small>Invite a person to this organization with access that matches their role.</small></span></summary>
-      <form className="create-form" onSubmit={async event => {
-        event.preventDefault()
-        const saved = await onInvite({ email: invitationEmail.trim(), role: invitationRole, team_id: invitationTeam || null, designation: invitationDesignation.trim() })
-        if (saved) { setCreatedInvitation(saved); setInvitationEmail(''); setInvitationDesignation(''); if (!adminRoles.has(role)) setInvitationTeam('') }
-      }}>
-        <label>Invitation email<input aria-label="Invitation email" type="email" value={invitationEmail} onChange={event => setInvitationEmail(event.target.value)} required /></label>
-        <label>Invitation role<select aria-label="Invitation role" value={invitationRole} onChange={event => { setInvitationRole(event.target.value); setCreatedInvitation(null); if (!['MANAGER', 'TEAM_LEAD', 'EMPLOYEE'].includes(event.target.value)) setInvitationTeam('') }}>
-          {invitationRoles.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </select></label>
-        {invitationRole === 'HR_ADMIN' && <p className="role-access-note">HR Admin has organization-wide access to employee records and HR workflows.</p>}
-        <label>Invitation team<select aria-label="Invitation team" required={invitationNeedsTeam} value={invitationTeam} onChange={event => setInvitationTeam(event.target.value)}><option value="">{invitationNeedsTeam ? 'Choose a team (required)' : 'No team needed for this role'}</option>{invitationTeams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select>{invitationNeedsTeam && <small className="form-help">Choose a team to enable the invitation button.</small>}{invitationNeedsTeam && !invitationTeams.length && <small className="form-help form-help-error">No available team for this role. Create or free a team assignment first.</small>}</label>
-        <label>Invitation designation<input aria-label="Invitation designation" value={invitationDesignation} onChange={event => setInvitationDesignation(event.target.value)} /></label>
-        <button className="button button-primary" disabled={busy || !invitationEmail.trim() || (invitationNeedsTeam && !invitationTeam) || (invitationRole === 'MANAGER' && !invitationTeams.length) || (invitationRole === 'TEAM_LEAD' && !invitationTeams.length)}>Create access invitation</button>
-      </form>
-    </details>
-    {createdInvitation?.invitation_url && <section className="invitation-share-card" aria-labelledby="invitation-link-title" role="status"><div><p className="eyebrow">SECURE INVITE LINK</p><h2 id="invitation-link-title">Share with {createdInvitation.email}</h2><p>Anyone with this link can accept the invite. It expires in seven days; share it only with the intended person.</p>{createdInvitation.email_delivery_ready === false && <p className="form-help-error">Email delivery is not configured on the server. Copy this link and send it to the invitee; add Gmail SMTP settings in Vercel to enable email delivery.</p>}</div><div className="invitation-share-actions"><input aria-label="Secure invitation link" readOnly value={createdInvitation.invitation_url} onFocus={event => event.target.select()} /><button className="button button-secondary" onClick={async () => { try { await navigator.clipboard.writeText(createdInvitation.invitation_url) } catch { document.querySelector('[aria-label="Secure invitation link"]')?.select() } }}>Copy link</button></div></section>}
-    {invitations.length > 0 && <section className="report-panel invitation-list" aria-labelledby="invitation-list-title"><div className="section-heading"><div><h2 id="invitation-list-title">Employee invitations</h2><p>{invitations.filter(invitation => invitation.status === 'PENDING').length} pending</p></div></div>
-      <ul className="automation-rule-list">{invitations.map(invitation => <li key={invitation.id}><div><strong>{invitation.email}</strong><small>{roleNames[invitation.role] || invitation.role} · {invitation.team_name || 'No team'} · {invitation.status}</small></div>
-        {invitation.status === 'PENDING' && <div className="automation-rule-actions"><button className="button button-secondary" disabled={busy} onClick={async () => { const fresh = await onResendInvitation(invitation); if (fresh) setCreatedInvitation(fresh) }}>Create fresh link</button><button className="button button-secondary" disabled={busy} onClick={() => onCancelInvitation(invitation)}>Cancel</button></div>}
-      </li>)}</ul>
-    </section>}
     {canCreate && <section className="report-panel invitation-list lifecycle-panel" aria-labelledby="lifecycle-title">
       <div className="section-heading"><div><h2 id="lifecycle-title">Onboarding and offboarding</h2><p>Track HR steps for employee transitions. Completing a checklist does not change account access.</p></div></div>
       <form className="create-form lifecycle-create" onSubmit={async event => { event.preventDefault(); const saved = await onLifecycleCreate({ employee: lifecycleEmployee, kind: lifecycleKind, ...(lifecycleTemplateId ? { template: lifecycleTemplateId } : {}) }); if (saved) { setLifecycleEmployee(''); setLifecycleTemplateId('') } }}>

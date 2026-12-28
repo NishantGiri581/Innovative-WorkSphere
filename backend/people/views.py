@@ -68,15 +68,18 @@ class EmployeeListCreateView(ScopedEmployeeQuerysetMixin, generics.ListCreateAPI
         return queryset
 
     def get_serializer_class(self):
-        if (
-            self.request.method == "POST"
-            and self.membership.role == "MANAGER"
+        if self.request.method == "POST" and (
+            self.membership.role == "MANAGER"
+            or ("email" in self.request.data and "password" in self.request.data)
         ):
             return ManagerEmployeeCreateSerializer
         return self.serializer_class
 
     def create(self, request, *args, **kwargs):
-        if self.membership.role != "MANAGER":
+        direct_account_create = self.membership.role == "MANAGER" or (
+            "email" in request.data and "password" in request.data
+        )
+        if not direct_account_create:
             return super().create(request, *args, **kwargs)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)

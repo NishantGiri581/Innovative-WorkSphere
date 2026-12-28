@@ -195,7 +195,8 @@ describe('WorkSphere web app', () => {
     await user.click(screen.getByRole('button', { name: 'Approve timesheet' }))
     expect(await screen.findByText(/APPROVED/)).toBeInTheDocument()
   })
-  it('lets a manager invite an employee to an explicitly selected managed team', async () => {
+  it('lets a manager create an employee login directly without an invitation email', async () => {
+    api.createEmployee.mockResolvedValue({ id: 'emp-2', email: 'new@example.test', employee_code: 'EMP-0001', team_id: 'team-1', team_name: 'Delivery', status: 'ACTIVE' })
     const user = userEvent.setup()
     render(<App />)
     await user.type(screen.getByLabelText(/email address/i), 'manager@example.com')
@@ -203,22 +204,20 @@ describe('WorkSphere web app', () => {
     await user.click(screen.getByRole('button', { name: /sign in/i }))
     await screen.findByText('Northstar Studio')
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
-    await user.type(screen.getByLabelText('Invitation email'), 'new@example.test')
-    await user.selectOptions(screen.getByLabelText('Invitation team'), 'team-1')
-    await user.type(screen.getByLabelText('Invitation designation'), 'Analyst')
-    await user.click(screen.getByRole('button', { name: 'Create access invitation' }))
+    await user.type(screen.getByLabelText('Employee email / login ID'), 'new@example.test')
+    await user.type(screen.getByLabelText('Initial password'), 'Strong-employee-passphrase-2026!')
+    await user.type(screen.getByLabelText('Designation'), 'Analyst')
+    await user.click(screen.getByRole('button', { name: 'Create employee account' }))
 
-    await waitFor(() => expect(api.createInvitation).toHaveBeenCalledWith('access-token', 'org-1', {
-      email: 'new@example.test', role: 'EMPLOYEE', team_id: 'team-1', designation: 'Analyst',
+    await waitFor(() => expect(api.createEmployee).toHaveBeenCalledWith('access-token', 'org-1', {
+      email: 'new@example.test', password: 'Strong-employee-passphrase-2026!', role: 'EMPLOYEE', first_name: '', last_name: '', designation: 'Analyst', team_id: 'team-1',
     }))
-    expect(await screen.findByText('new@example.test')).toBeInTheDocument()
-    expect(await screen.findByLabelText('Secure invitation link')).toHaveValue('https://worksphere.example/accept-invitation#token=one-use-token')
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(api.cancelInvitation).toHaveBeenCalledWith('access-token', 'org-1', 'invite-1'))
-    expect(await screen.findByText(/CANCELLED/)).toBeInTheDocument()
+    expect(await screen.findByText(/Employee account EMP-0001 created/i)).toBeInTheDocument()
   })
 
-  it('lets a manager create organization-wide HR access and copy its invite link', async () => {
+  it('lets a company admin create a manager login directly without email or OTP', async () => {
+    api.listOrganizations.mockResolvedValue([{ ...organization, membership_role: 'COMPANY_ADMIN' }])
+    api.createEmployee.mockResolvedValue({ id: 'manager-2', email: 'manager.new@example.test', employee_code: 'MGR-0001', team_id: 'team-1', team_name: 'Delivery', status: 'ACTIVE' })
     const user = userEvent.setup()
     render(<App />)
     await user.type(screen.getByLabelText(/email address/i), 'manager@example.com')
@@ -226,14 +225,16 @@ describe('WorkSphere web app', () => {
     await user.click(screen.getByRole('button', { name: /sign in/i }))
     await screen.findByText('Northstar Studio')
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
-    await user.selectOptions(screen.getByLabelText('Invitation role'), 'HR_ADMIN')
-    expect(screen.getByText(/organization-wide access/i)).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Invitation email'), 'hr@example.test')
-    await user.click(screen.getByRole('button', { name: 'Create access invitation' }))
-    await waitFor(() => expect(api.createInvitation).toHaveBeenCalledWith('access-token', 'org-1', {
-      email: 'hr@example.test', role: 'HR_ADMIN', team_id: null, designation: '',
+    await user.selectOptions(screen.getByLabelText('Account role'), 'MANAGER')
+    await user.type(screen.getByLabelText('Employee email / login ID'), 'manager.new@example.test')
+    await user.type(screen.getByLabelText('First name'), 'Abhishek')
+    await user.type(screen.getByLabelText('Last name'), 'Roy')
+    await user.type(screen.getByLabelText('Initial password'), 'Strong-manager-passphrase-2026!')
+    await user.click(screen.getByRole('button', { name: 'Create manager account' }))
+    await waitFor(() => expect(api.createEmployee).toHaveBeenCalledWith('access-token', 'org-1', {
+      email: 'manager.new@example.test', password: 'Strong-manager-passphrase-2026!', role: 'MANAGER', first_name: 'Abhishek', last_name: 'Roy', designation: '', team_id: 'team-1',
     }))
-    expect(await screen.findByLabelText('Secure invitation link')).toBeInTheDocument()
+    expect(await screen.findByText(/Manager account MGR-0001 created/i)).toBeInTheDocument()
   })
 
   it('lets a manager draft and share a scoped performance review', async () => {
