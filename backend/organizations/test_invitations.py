@@ -85,7 +85,7 @@ class EmployeeInvitationApiTests(TestCase):
         self.assertIsNotNone(invitation.accepted_at)
         self.assertEqual(invitation.token_digest, "")
 
-    def test_manager_must_choose_a_managed_team_and_cannot_invite_to_another_team(self):
+    def test_manager_must_choose_a_team_and_can_invite_to_any_org_team(self):
         self.client.force_authenticate(self.manager)
         missing_team = self.client.post(self.url, {"email": "missing@example.test", "role": "EMPLOYEE"}, format="json")
         foreign_team = self.client.post(self.url, {
@@ -94,8 +94,8 @@ class EmployeeInvitationApiTests(TestCase):
 
         self.assertEqual(missing_team.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("team_id", missing_team.data)
-        self.assertEqual(foreign_team.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("team_id", foreign_team.data)
+        self.assertEqual(foreign_team.status_code, status.HTTP_201_CREATED, foreign_team.data)
+        self.assertEqual(foreign_team.data["team_id"], str(self.other_team.id))
 
     def test_expired_invitation_cannot_be_accepted(self):
         from organizations.models import OrganizationInvitation
@@ -208,7 +208,7 @@ class EmployeeInvitationApiTests(TestCase):
         old_token_response = self.client.post(reverse("invitation-accept"), {"token": old_token}, format="json")
         self.assertEqual(old_token_response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_manager_cannot_read_or_cancel_another_managers_team_invitation(self):
+    def test_manager_can_read_or_cancel_any_org_employee_invitation(self):
         self.client.force_authenticate(self.other_manager)
         created = self.client.post(self.url, {
             "email": "other-team-hire@example.test", "role": "EMPLOYEE", "team_id": str(self.other_team.id),
@@ -221,5 +221,5 @@ class EmployeeInvitationApiTests(TestCase):
             reverse("organization-invitation-detail", args=[self.organization.id, created.data["id"]])
         )
 
-        self.assertEqual(listed.data["count"], 0)
-        self.assertEqual(hidden.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(listed.data["count"], 1)
+        self.assertEqual(hidden.status_code, status.HTTP_204_NO_CONTENT)

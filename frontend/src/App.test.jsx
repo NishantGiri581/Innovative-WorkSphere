@@ -21,7 +21,7 @@ vi.mock('./api.js', () => ({
   getPerformanceData: vi.fn(), createPerformanceReview: vi.fn(), actOnPerformanceReview: vi.fn(), createPerformanceGoal: vi.fn(), updatePerformanceGoal: vi.fn(), createCalendarFeed: vi.fn(), revokeCalendarFeed: vi.fn(), getGoogleCalendarConnection: vi.fn(), startGoogleCalendarConnection: vi.fn(), syncGoogleCalendar: vi.fn(), disconnectGoogleCalendar: vi.fn(), uploadHelpdeskTicketAttachment: vi.fn(), downloadHelpdeskTicketAttachment: vi.fn(),
   getAnalyticsSummary: vi.fn(), listNotifications: vi.fn(), markNotificationRead: vi.fn(), restoreSession: vi.fn(),
   openNotificationSocket: vi.fn(),
-  listEmployees: vi.fn(), listTasks: vi.fn(), createEmployee: vi.fn(), createTask: vi.fn(),
+  listEmployees: vi.fn(), listTasks: vi.fn(), createEmployee: vi.fn(), resetEmployeePassword: vi.fn(), createTask: vi.fn(),
   performTaskAction: vi.fn(), logout: vi.fn(), getSession: vi.fn(() => null), saveSession: vi.fn(), clearSession: vi.fn(),
 }))
 
@@ -327,7 +327,7 @@ describe('WorkSphere web app', () => {
     expect(await screen.findByText('Northstar Studio')).toBeInTheDocument()
     expect(await screen.findByText('Prepare launch review')).toBeInTheDocument()
     expect(api.login).toHaveBeenCalledWith('manager@example.com', 'Secret-passphrase-22!')
-    expect(api.loadWorkspace).toHaveBeenCalledWith('access-token', 'org-1', true, false, true, false, false)
+    expect(api.loadWorkspace).toHaveBeenCalledWith('access-token', 'org-1', true, true, true, false, false)
   })
 
   it('creates a team project from the Projects module and shows the saved project', async () => {
@@ -805,7 +805,7 @@ describe('WorkSphere web app', () => {
     expect(await screen.findByText(/issue\.pdf/)).toBeInTheDocument()
   })
 
-  it('lets a manager add a verified employee without entering an employee ID', async () => {
+  it('lets a manager create an employee login with an employee ID and initial password', async () => {
     const createdEmployee = { id: 'emp-2', user_id: 'user-2', email: 'new.employee@example.com', employee_code: 'EMP-0001', designation: 'Analyst', status: 'ACTIVE' }
     api.createEmployee.mockResolvedValue(createdEmployee)
     const user = userEvent.setup()
@@ -816,13 +816,16 @@ describe('WorkSphere web app', () => {
     await screen.findByText('Northstar Studio')
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
     expect(await screen.findByRole('heading', { name: 'Employees' })).toBeInTheDocument()
-    await user.click(screen.getByText('Add employee', { selector: 'strong' }))
-    await user.type(screen.getByLabelText('Employee account email'), 'new.employee@example.com')
+    await user.click(screen.getByText('Create employee account', { selector: 'strong' }))
+    await user.type(screen.getByLabelText('Employee email / login ID'), 'new.employee@example.com')
+    await user.type(screen.getByLabelText('First name'), 'New')
+    await user.type(screen.getByLabelText('Last name'), 'Employee')
+    await user.type(screen.getByLabelText(/Initial password/), 'Secure-Employee-983!')
     await user.type(screen.getByLabelText('Designation'), 'Analyst')
-    await user.click(screen.getByRole('button', { name: 'Add employee' }))
+    await user.click(screen.getByRole('button', { name: 'Create employee account' }))
 
     await waitFor(() => expect(api.createEmployee).toHaveBeenCalledWith('access-token', 'org-1', {
-      email: 'new.employee@example.com', designation: 'Analyst', team_id: 'team-1',
+      email: 'new.employee@example.com', password: 'Secure-Employee-983!', first_name: 'New', last_name: 'Employee', designation: 'Analyst', team_id: 'team-1',
     }))
     expect(await screen.findByText('EMP-0001')).toBeInTheDocument()
     expect(screen.queryByLabelText('Employee code')).not.toBeInTheDocument()
@@ -867,14 +870,15 @@ describe('WorkSphere web app', () => {
     await user.click(screen.getByRole('button', { name: /sign in/i }))
     await screen.findByText('Northstar Studio')
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
-    await user.click(screen.getByText('Add employee', { selector: 'strong' }))
-    await user.type(screen.getByLabelText('Employee account email'), 'new@example.test')
-    expect(screen.getByRole('button', { name: 'Add employee' })).toBeDisabled()
+    await user.click(screen.getByText('Create employee account', { selector: 'strong' }))
+    await user.type(screen.getByLabelText('Employee email / login ID'), 'new@example.test')
+    await user.type(screen.getByLabelText(/Initial password/), 'Secure-Employee-983!')
+    expect(screen.getByRole('button', { name: 'Create employee account' })).toBeDisabled()
     await user.selectOptions(screen.getByLabelText('Employee managed team'), 'team-2')
-    await user.click(screen.getByRole('button', { name: 'Add employee' }))
+    await user.click(screen.getByRole('button', { name: 'Create employee account' }))
 
     await waitFor(() => expect(api.createEmployee).toHaveBeenCalledWith('access-token', 'org-1', {
-      email: 'new@example.test', designation: '', team_id: 'team-2',
+      email: 'new@example.test', password: 'Secure-Employee-983!', first_name: '', last_name: '', designation: '', team_id: 'team-2',
     }))
   })
 

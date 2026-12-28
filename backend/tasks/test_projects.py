@@ -52,12 +52,13 @@ class ProjectFoundationApiTests(APITestCase):
         self.assertEqual(listed.status_code, status.HTTP_200_OK)
         self.assertEqual([item["id"] for item in listed.data["results"]], [created.data["id"]])
 
-    def test_manager_cannot_create_project_for_an_unmanaged_team(self):
+    def test_manager_can_create_project_for_any_organization_team(self):
         self.client.force_authenticate(self.manager)
         response = self.client.post(self.base, {
             "name": "Out of scope", "team_id": str(self.other_team.id),
         }, format="json")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(str(response.data["team_id"]), str(self.other_team.id))
 
     def test_employee_can_read_a_team_project_but_cannot_create_one(self):
         self.client.force_authenticate(self.admin)
@@ -132,7 +133,7 @@ class ProjectFoundationApiTests(APITestCase):
         denied_update = self.client.patch(f"{milestone_url}{created.data['id']}/", {"status": "CANCELLED"}, format="json")
         self.assertEqual(denied_update.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_milestone_due_date_must_fit_project_dates_and_project_scope(self):
+    def test_milestone_due_date_must_fit_project_dates_across_manager_scope(self):
         project = Project.objects.create(
             team=self.team,
             name="Date-bound project",
@@ -149,7 +150,7 @@ class ProjectFoundationApiTests(APITestCase):
 
         self.assertEqual(before_start.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(after_due.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(hidden_project.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(hidden_project.status_code, status.HTTP_200_OK)
 
     def test_project_dates_cannot_be_changed_to_exclude_an_existing_milestone(self):
         project = Project.objects.create(

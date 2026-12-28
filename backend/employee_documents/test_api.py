@@ -86,17 +86,20 @@ class EmployeeDocumentApiTests(APITestCase):
         self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(default_storage.exists(stored_path))
 
-    def test_manager_cannot_list_or_download_private_employee_documents(self):
+    def test_manager_can_list_download_and_upload_employee_documents(self):
         self.client.force_authenticate(self.employee_user)
         created = self.client.post(self.base, {"title": "Private certificate", "category": "CERTIFICATION", "file": self.valid_pdf()}, format="multipart")
         self.assertEqual(created.status_code, status.HTTP_201_CREATED, getattr(created, "data", None))
         self.client.force_authenticate(self.manager)
-        self.assertEqual(self.client.get(self.base).status_code, status.HTTP_403_FORBIDDEN)
-        denied_upload = self.client.post(self.base, {
-            "title": "Manager upload", "category": "OTHER", "file": self.valid_pdf(),
+        listed = self.client.get(self.base)
+        self.assertEqual(listed.status_code, status.HTTP_200_OK)
+        self.assertEqual(listed.data["count"], 1)
+        downloaded = self.client.get(f"{self.base}{created.data['id']}/download/")
+        self.assertEqual(downloaded.status_code, status.HTTP_200_OK)
+        uploaded = self.client.post(self.base, {
+            "employee_id": str(self.employee.id), "title": "Manager upload", "category": "OTHER", "file": self.valid_pdf(),
         }, format="multipart")
-        self.assertEqual(denied_upload.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(self.client.get(f"{self.base}{created.data['id']}/download/").status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(uploaded.status_code, status.HTTP_201_CREATED, getattr(uploaded, "data", None))
 
     def test_hr_can_upload_for_employee_but_employee_cannot_impersonate_another_profile(self):
         self.client.force_authenticate(self.admin)

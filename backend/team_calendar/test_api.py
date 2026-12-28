@@ -57,10 +57,10 @@ class TeamCalendarApiTests(APITestCase):
         self.assertEqual(self.client.get(self.base).data["count"], 0)
         self.assertEqual(self.client.get(f"{self.base}{created.data['id']}/").status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_manager_cannot_create_event_for_unmanaged_team_and_employee_is_read_only(self):
+    def test_manager_can_create_event_for_any_org_team_and_employee_is_read_only(self):
         self.client.force_authenticate(self.manager)
-        denied_team = self.client.post(self.base, self.event_payload(self.other_team.id), format="json")
-        self.assertEqual(denied_team.status_code, status.HTTP_400_BAD_REQUEST)
+        allowed_team = self.client.post(self.base, self.event_payload(self.other_team.id), format="json")
+        self.assertEqual(allowed_team.status_code, status.HTTP_201_CREATED, allowed_team.data)
         self.client.force_authenticate(self.employee)
         denied_write = self.client.post(self.base, self.event_payload(), format="json")
         self.assertEqual(denied_write.status_code, status.HTTP_403_FORBIDDEN)

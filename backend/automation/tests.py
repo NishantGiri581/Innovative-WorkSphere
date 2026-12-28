@@ -96,7 +96,7 @@ class TaskAutomationApiTests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_manager_cannot_create_a_rule_for_an_unmanaged_team(self):
+    def test_manager_can_create_a_rule_for_any_organization_team(self):
         other_manager = get_user_model().objects.create_user(
             email="other-manager@example.test", password="Valid-passphrase-123!"
         )
@@ -115,7 +115,8 @@ class TaskAutomationApiTests(TestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(str(response.data["team_id"]), str(other_team.id))
 
     def test_rule_rejects_unsupported_triggers_and_nonmembers_cannot_read_it(self):
         self.client.force_authenticate(self.manager)

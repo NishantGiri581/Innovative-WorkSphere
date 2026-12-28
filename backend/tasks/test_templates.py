@@ -79,11 +79,12 @@ class TaskTemplateApiTests(APITestCase):
         response = self.client.get(self.base)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_manager_cannot_create_template_for_unmanaged_team(self):
+    def test_manager_can_create_template_for_any_organization_team(self):
         other_team = Team.objects.create(organization_id=self.organization_id, name="Support")
         response = self.client.post(self.base, {
             "name": "Other team's template",
             "team_id": str(other_team.id),
             "title": "Support task",
         }, format="json")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(str(response.data["team_id"]), str(other_team.id))
