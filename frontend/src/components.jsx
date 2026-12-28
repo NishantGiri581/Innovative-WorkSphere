@@ -156,8 +156,8 @@ export function AppFrame({ organization, role, view, setView, email, onLogout, u
     <main className="main-content">
       <section className={`module-guide module-guide-${view}`} aria-label="Module guide" aria-live="polite">
         <div className="module-guide-copy">
-          <p className="eyebrow">AREA GUIDE</p>
-          <h2>How {moduleGuide.title} works</h2>
+          <p className="eyebrow">{moduleGuide.title.toUpperCase()}</p>
+          <h2>What you can do</h2>
           <p>{moduleGuide.description}</p>
         </div>
         <button className="button button-secondary module-guide-action" onClick={() => setView(moduleGuide.nextView)}>
@@ -175,115 +175,115 @@ function getModuleGuide(view, role) {
     overview: {
       title: 'Overview',
       description: manager
-        ? 'Track employee workload, work in progress, and tasks waiting for your review.'
-        : 'See your assignments, what needs action, and what your manager has approved.',
+        ? 'See team workload, active work, and tasks waiting for review.'
+        : 'See your assigned work and what needs your attention.',
       nextView: 'tasks',
-      actionLabel: manager ? 'Assign or review work' : 'Open my tasks',
+      actionLabel: manager ? 'Review team tasks' : 'View my tasks',
     },
     projects: {
       title: 'Projects',
       description: manager
-        ? 'Group a team’s work under a project, set its dates, and track its overall status.'
-        : 'See active projects for your teams and the dates your manager has set.',
+        ? 'Organize team work by project and track dates and progress.'
+        : 'View active projects and their deadlines.',
       nextView: 'tasks',
-      actionLabel: manager ? 'Open project tasks' : 'See my tasks',
+      actionLabel: 'View project tasks',
     },
     inbox: {
       title: 'Inbox',
-      description: 'Read updates when work is assigned, submitted for review, or approved.',
+      description: 'See updates about assigned, submitted, and approved work.',
       nextView: 'tasks',
       actionLabel: 'Open tasks',
     },
     helpdesk: {
       title: 'Helpdesk',
       description: manager
-        ? 'Review support tickets from your managed teams, reply to employees, and update ticket status.'
-        : 'Send a private support request and follow replies from your manager or HR team.',
-      nextView: 'tasks',
-      actionLabel: 'Open tasks',
+        ? 'Review team requests, reply, and update their status.'
+        : 'Contact your manager or HR and follow their replies.',
+      nextView: 'inbox',
+      actionLabel: 'Open inbox',
     },
     announcements: {
       title: 'Announcements',
       description: manager
-        ? 'Share organization-wide updates that every active member can read.'
-        : 'Read updates published by your organization’s management team.',
+        ? 'Share updates with everyone in your organization.'
+        : 'Read updates from your organization.',
       nextView: 'calendar',
       actionLabel: 'Open team calendar',
     },
     assets: {
       title: 'Assets',
       description: manager
-        ? 'Keep a team inventory, register equipment and record who it is assigned to.'
-        : 'See equipment assigned to you by your manager or organization admin.',
-      nextView: 'people',
-      actionLabel: manager ? 'Open Employee directory' : 'Back to overview',
+        ? 'Track equipment and who it is assigned to.'
+        : 'See the equipment assigned to you.',
+      nextView: manager ? 'people' : 'overview',
+      actionLabel: manager ? 'Open employee directory' : 'Back to overview',
     },
     documents: {
       title: 'Documents',
       description: adminRoles.has(role)
-        ? 'Review or add private employee PDFs. Managers cannot access this record area.'
-        : 'Upload, download or remove your private employee PDFs.',
+        ? 'Manage private employee files. Managers do not have access.'
+        : 'Upload and manage your private files.',
       nextView: 'tasks',
       actionLabel: 'Open tasks',
     },
     calendar: {
       title: 'Calendar',
       description: manager
-        ? 'Schedule team events and view events for teams you manage.'
-        : 'See shared events scheduled for your teams.',
+        ? 'Schedule events and view your teams’ calendars.'
+        : 'View events shared with your teams.',
       nextView: 'tasks',
       actionLabel: 'Open tasks',
     },
     performance: {
       title: 'Performance',
-      description: manager ? 'Set employee goals, track progress and share review feedback within your team scope.' : 'Track your goals and read or acknowledge reviews shared with you.',
+      description: manager ? 'Set team goals, follow progress, and share review feedback.' : 'Track your goals and read your reviews.',
       nextView: 'tasks',
       actionLabel: 'Open tasks',
     },
-    leave: { title: 'Leave', description: manager ? 'Review leave requests from employees in teams you manage and track their approved dates.' : 'Request time away using the leave options configured by your organization.' , nextView: 'calendar', actionLabel: 'Open team calendar' },
-    timesheets: { title: 'Timesheets', description: manager ? 'Review employee-submitted work periods, approve accurate entries, or return them with a correction note.' : 'Record project or task time, add a work description, and submit the period for manager review.', nextView: 'tasks', actionLabel: manager ? 'Review assigned tasks' : 'Open my tasks' },
-    shifts: { title: 'Shifts', description: manager ? 'Set employee shifts from configured work patterns, including break minutes and scheduled weekdays.' : 'See the shift pattern currently assigned to you, with planned weekdays and breaks.' , nextView: 'attendance', actionLabel: 'View attendance' },
+    leave: { title: 'Leave', description: manager ? 'Review team leave requests and approved dates.' : 'Request time off and check your leave balance.', nextView: 'calendar', actionLabel: 'View calendar' },
+    timesheets: { title: 'Timesheets', description: manager ? 'Review and approve employee timesheets.' : 'Record your work hours and submit them for review.', nextView: 'tasks', actionLabel: 'View tasks' },
+    shifts: { title: 'Shifts', description: manager ? 'Set work schedules for your team.' : 'Check your assigned work schedule.', nextView: 'attendance', actionLabel: 'View attendance' },
     attendance: {
       title: 'Attendance',
       description: manager
-        ? 'View manual clock-in and clock-out records for your managed team, and record your own attendance.'
-        : 'Start and end your attendance from the browser. WorkSphere records the times you choose.',
+        ? 'Review team attendance and record your own workday.'
+        : 'Clock in and out to record your workday.',
       nextView: 'tasks',
       actionLabel: 'Open tasks',
     },
     people: {
-      title: 'Employee',
+      title: 'People',
       description: role === 'MANAGER'
-        ? 'Add a verified account here. WorkSphere creates a unique employee ID and adds them to your team.'
+        ? 'Add verified employees and manage their team profiles.'
         : adminRoles.has(role)
-          ? 'Manage employee profiles and membership details. Admins and HR can add verified employees from this area.'
-          : 'Review employee profiles in your managed teams. Managers add verified employees from this area.',
+          ? 'Manage employee profiles and team membership.'
+          : 'View employee profiles in your managed teams.',
       nextView: 'tasks',
-      actionLabel: 'Go to task assignment',
+      actionLabel: 'View tasks',
     },
     reports: {
       title: 'Reports',
-      description: 'Review task totals and daily work trends for the selected date range and your access scope.',
+      description: 'Review task totals and work trends for your access scope.',
       nextView: 'tasks',
       actionLabel: 'See task workflow',
     },
     automation: {
       title: 'Automation',
-      description: 'Set transparent task-event rules that send WorkSphere notifications. Review each execution and retry failures.',
+      description: 'Create notification rules and review their results.',
       nextView: 'tasks',
       actionLabel: 'Review task workflow',
     },
     tasks: {
       title: 'Tasks',
       description: manager
-        ? 'Assign work to an employee, set priority and a due date, then follow progress and submitted evidence.'
-        : 'Accept assigned work, start it, attach completion evidence, and follow your manager’s review.',
+        ? 'Assign work, set a due date, and track progress.'
+        : 'Start assigned work, submit proof, and follow the review.',
       nextView: manager ? 'approvals' : 'inbox',
       actionLabel: manager ? 'Open approvals' : 'Open inbox',
     },
     approvals: {
       title: 'Approvals',
-      description: 'Check the employee’s completion evidence, then approve the work or request changes.',
+      description: 'Review submitted work, approve it, or request changes.',
       nextView: 'tasks',
       actionLabel: 'Back to tasks',
     },
