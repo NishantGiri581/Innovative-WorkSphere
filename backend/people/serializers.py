@@ -306,7 +306,10 @@ class ManagerEmployeeCreateSerializer(serializers.Serializer):
         if team:
             team = Team.objects.select_for_update().get(organization=organization, id=team.id)
         else:
-            team = managed_teams_for(manager).filter(organization=organization).select_for_update().first()
+            # The organization row is already locked above, which serializes
+            # fallback team creation. The managed queryset uses DISTINCT joins,
+            # and PostgreSQL cannot combine DISTINCT with FOR UPDATE.
+            team = managed_teams_for(manager).filter(organization=organization).first()
             if team is None:
                 manager_profile = Employee.objects.filter(organization=organization, user=manager, status=Employee.Status.ACTIVE).first()
                 team = Team.objects.create(organization=organization, name="General", manager=manager_profile)
