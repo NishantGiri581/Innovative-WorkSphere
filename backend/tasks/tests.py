@@ -139,6 +139,62 @@ class TaskWorkflowApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["deadline"].replace("+00:00", "Z"), deadline)
 
+    def test_all_authorized_management_roles_can_assign_team_work_and_employee_cannot(self):
+        hr = get_user_model().objects.create_user(email="hr@tasks.test", password="Secure-passphrase-382!")
+        lead = get_user_model().objects.create_user(email="lead@tasks.test", password="Secure-passphrase-382!")
+        OrganizationMembership.objects.create(
+            organization_id=self.organization_id, user=hr, role=OrganizationMembership.Role.HR_ADMIN
+        )
+        OrganizationMembership.objects.create(
+            organization_id=self.organization_id, user=lead, role=OrganizationMembership.Role.TEAM_LEAD
+        )
+        lead_profile = Employee.objects.create(
+            organization_id=self.organization_id, user=lead, employee_code="L-1"
+        )
+        self.team.team_lead = lead_profile
+        self.team.save(update_fields=["team_lead"])
+
+        assignments = []
+        for user, role in (
+            (self.admin, "Company Admin"),
+            (hr, "HR Admin"),
+            (self.manager, "Manager"),
+            (lead, "Team Lead"),
+        ):
+            with self.subTest(role=role):
+                self.client.force_authenticate(user)
+                response = self.client.post(self.base, {
+                    "title": f"{role} assignment",
+                    "assigned_to_id": str(self.employee_profile.id),
+                    "priority": "MEDIUM",
+                    "deadline": "2027-01-15T17:00:00Z",
+                    "project_id": None,
+                }, format="json")
+
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+                task_id = response.data["id"]
+                assignments.append(task_id)
+                self.assertTrue(Task.objects.filter(id=task_id, organization_id=self.organization_id).exists())
+                self.assertTrue(TaskTransition.objects.filter(task_id=task_id, to_status=Task.Status.ASSIGNED).exists())
+                self.assertTrue(Notification.objects.filter(
+                    organization_id=self.organization_id,
+                    recipient=self.employee,
+                    kind=Notification.Kind.TASK_ASSIGNED,
+                    event_key=f"task-assigned:{task_id}",
+                ).exists())
+
+        self.client.force_authenticate(self.employee)
+        visible = self.client.get(self.base)
+        self.assertEqual(visible.status_code, status.HTTP_200_OK)
+        self.assertTrue(set(assignments).issubset({item["id"] for item in visible.data["results"]}))
+        denied = self.client.post(self.base, {
+            "title": "Employee must not assign",
+            "assigned_to_id": str(self.employee_profile.id),
+            "priority": "MEDIUM",
+        }, format="json")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(Task.objects.filter(title="Employee must not assign").exists())
+
     def test_manager_can_link_task_to_project_owned_by_assignees_team(self):
         project = Project.objects.create(
             team=self.team,
