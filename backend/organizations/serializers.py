@@ -1,5 +1,6 @@
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
@@ -141,12 +142,13 @@ class OrganizationInvitationSerializer(serializers.ModelSerializer):
     team_name = serializers.CharField(source="team.name", read_only=True, allow_null=True)
     status = serializers.SerializerMethodField()
     invitation_url = serializers.SerializerMethodField()
+    email_delivery_ready = serializers.SerializerMethodField()
 
     class Meta:
         model = OrganizationInvitation
         fields = (
             "id", "email", "role", "team_id", "team_name", "designation", "status", "expires_at",
-            "accepted_at", "cancelled_at", "send_count", "created_at", "invitation_url",
+            "accepted_at", "cancelled_at", "send_count", "created_at", "invitation_url", "email_delivery_ready",
         )
         read_only_fields = fields
 
@@ -161,6 +163,13 @@ class OrganizationInvitationSerializer(serializers.ModelSerializer):
 
     def get_invitation_url(self, invitation):
         return getattr(invitation, "invitation_url", None)
+
+    def get_email_delivery_ready(self, invitation):
+        if settings.EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+            return False
+        if settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
+            return bool(settings.EMAIL_HOST and settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD)
+        return True
 
 
 class OrganizationInvitationCreateSerializer(serializers.Serializer):

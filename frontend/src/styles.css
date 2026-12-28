@@ -177,6 +177,8 @@ input::placeholder, textarea::placeholder { color: #9ba6a1; }
 .create-panel summary small { color: var(--muted); font-size: .68rem; }
 .create-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; border-top: 1px solid var(--line); padding: 1rem; }
 .create-form label { display: grid; gap: .4rem; margin: 0; }
+.form-help { display: block; color: var(--muted); font-size: .74rem; font-weight: 500; line-height: 1.4; }
+.form-help-error { color: #e2776e !important; }
 .create-form .wide-field { grid-column: 1 / -1; }
 .create-form .button { justify-self: start; align-self: end; }
 .task-card { border: 1px solid var(--line); border-radius: .5rem; padding: 1rem 1.15rem 1.1rem; background: white; }

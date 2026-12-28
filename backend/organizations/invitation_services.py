@@ -28,6 +28,12 @@ def _digest(token):
 
 def _send_invitation(invitation, token):
     invitation_url = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/accept-invitation#token={token}"
+    invitation.invitation_url = invitation_url
+    # Console email backends write the complete message, including the bearer
+    # invitation token, to runtime logs. Keep the usable link in the response
+    # instead and never expose that token through production logs.
+    if settings.EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+        return False
     send_mail(
         subject=f"Invitation to join {invitation.organization.name}",
         message=(
@@ -39,7 +45,7 @@ def _send_invitation(invitation, token):
         recipient_list=[invitation.email],
         fail_silently=False,
     )
-    invitation.invitation_url = invitation_url
+    return True
 
 
 @transaction.atomic
