@@ -1214,3 +1214,115 @@ tbody tr:hover { background: #1a1e1a; }
   .overview-summary-strip { align-items: flex-start; flex-direction: column; }
   .overview-summary-strip .text-button { margin-left: 0; }
 }
+
+/* Innovative AI dashboard palette: navy navigation, clean workspace, teal actions. */
+:root {
+  color-scheme: light;
+  color: #172b3d;
+  background: #f4f7f8;
+  --ink: #172b3d;
+  --muted: #63717e;
+  --line: #e0e7eb;
+  --paper: #fff;
+  --forest: #102f4e;
+  --leaf: #18b7a5;
+  --moss: #e4f5f2;
+  --amber: #b46a13;
+  --red: #c34b43;
+}
+body, .app-frame, .main-content, .setup-shell, .loading-shell { background: #f4f7f8; color: var(--ink); }
+.sidebar { background: #102f4e; color: #f4f8fb; scrollbar-color: #3b627e #102f4e; }
+.brand { color: #fff; }
+.workspace-label, .user-meta small, .signout { color: #b9cbd8; }
+.workspace-chip { border-color: #294c68; background: #183c5b; }
+.workspace-avatar, .user-avatar, .person-avatar { background: #27506b; color: #e8f5f4; }
+.user-card { border-color: #294c68; }
+.nav-item { color: #d1dee7; }
+.nav-item:hover, .sidebar.is-open .mobile-menu-toggle { background: #1a4665; color: #fff; }
+.nav-item.is-active { background: #18b7a5; color: #092b3c; }
+.mobile-menu-toggle { border-color: #45677d; background: #183c5b; color: #fff; }
+.main-content { background: #f4f7f8; }
+.module-guide { border-color: #cfe9e6; border-left-color: #18b7a5; background: #e8f6f4; }
+.module-guide .eyebrow { color: #087e77; }
+.module-guide h2 { color: #17344b; }
+.module-guide-copy > p:last-child { color: #526779; }
+.page-content, .page-heading h1, .section-heading h2 { color: var(--ink); }
+.eyebrow { color: #426279; }
+.button-primary { background: #13a99a; color: #fff; }
+.button-primary:hover:not(:disabled) { background: #0e9186; }
+.button-secondary { border-color: #d5e0e5; background: #fff; color: #173d5b; }
+.button-secondary:hover:not(:disabled) { border-color: #8db9bc; background: #f4fbfa; }
+.button-danger { border-color: #f0d3cf; background: #fff7f5; color: #a83f37; }
+input, select, textarea, .report-period select, .report-filters input, .report-filters select,
+.attendance-filter-panel input, .attendance-filter-panel select,
+.ticket-status-field select, .ticket-reply-form textarea, .invitation-share-actions input {
+  border-color: #d4e0e5; background: #fff; color: #172b3d;
+}
+input::placeholder, textarea::placeholder { color: #8796a0; opacity: 1; }
+input:focus, select:focus, textarea:focus { border-color: #18a99c; }
+.login-shell { background-color: #f4f7f8; }
+.login-card, .setup-card { border-color: #dce5e9; background: rgba(255,255,255,.96); color: var(--ink); box-shadow: 0 20px 55px rgba(17,47,72,.14); }
+.login-panel h1, .setup-card h1 { color: #172b3d; }
+.login-panel label, .setup-card label, .create-form label, .evidence-form label, .review-form label { color: #465b6a; }
+.login-card input { border-color: #d4e0e5; background: #fff; }
+.login-card input:focus { border-color: #18a99c; background: #fff; box-shadow: 0 0 0 3px rgba(24,183,165,.14); }
+.login-password-toggle { color: #087e77; }
+.login-password-toggle:hover { background: #e8f6f4; }
+.login-footnote { color: #63717e; }
+.login-footnote span { color: #07867d; }
+.setup-shell { background: #f4f7f8; }
+.login-side-note { background: #e5f4f2; color: #173d54; }
+.login-brand { color: #173d54; }
+.brand-logo { display: block; width: 11rem; height: 4rem; flex: 0 0 auto; border-radius: .25rem; background: #fff; object-fit: contain; object-position: center; }
+.brand-logo-login { width: 10rem; height: 3.65rem; }
+.brand-logo-setup { width: 11rem; height: 4rem; margin-bottom: 1.2rem; }
+.metric-card, .compact-list, .workload-card, .attendance-clock-card, .attendance-history,
+.attendance-summary-grid article, .create-panel, .task-card, .task-filter-panel,
+.employee-filter-panel, .task-filter-empty, .project-card, .table-wrap, .timesheet-form,
+.report-panel, .report-section, .calendar-event-card, .create-form, .automation-rule-card,
+.template-panel, .invitation-share-card, .employee-id-card, .milestone-create,
+.report-filters, .overview-panel, .overview-summary-strip {
+  border-color: #e0e7eb; background: #fff; color: #172b3d;
+}
+.metric-card strong { color: #102f4e; }
+.metric-card:hover { border-color: #b6d5d7; box-shadow: 0 8px 20px rgba(18,48,72,.07); }
+.metric-label, .metric-note { color: #63717e; }
+.date-chip, .count-chip { border-color: #dce5e9; background: #fff; color: #526779; }
+.task-check { border-color: #badbd7; background: #e8f6f4; color: #087e77; }
+.task-blocked-note { background: #fff5e7; color: #945b12; }
+.review-evidence, .ticket-sla { background: #eef6f7; }
+.status-pill { background: #edf2f5; color: #364f61; }
+.status-assigned { background: #eaf1f6; color: #38556d; }
+.status-submitted_for_review { background: #fff4df; color: #8a5b10; }
+.status-approved, .status-active { background: #e3f5ef; color: #08795f; }
+.status-rejected { background: #fdebe9; color: #a43e37; }
+.task-filter-panel label, .employee-filter-panel label, .task-meta strong,
+.task-dependency-list li, .task-checklist > ul > li, .ticket-messages p,
+.performance-list .priority-label, .project-dates strong, .project-card-top .muted { color: #465b6a; }
+.milestone-heading > span { background: #edf2f5; color: #526779; }
+.task-progress-marker { border-color: #d4e0e5; background: #f4f7f8; color: #30485b; }
+.table-wrap { background: #fff; }
+th { background: #eaf1f5; color: #18364e; }
+td, .attendance-history > ul > li { border-color: #e5ebee; color: #263d50; }
+.table-person small { color: #63717e; }
+
+/* Keep the overview easy to scan at the dense dashboard scale in the reference. */
+.overview-panel { border-radius: .6rem; box-shadow: 0 2px 7px rgba(21,47,68,.035); }
+.overview-panel-heading h2 { color: #17344b; }
+.overview-panel-heading .eyebrow { color: #178c86; }
+.overview-panel-heading .muted { color: #6a7a86; }
+.overview-employee-row, .overview-task-list li, .overview-empty-copy,
+.overview-panel-link, .overview-summary-strip { border-color: #e6ecef; }
+.overview-person-avatar { border-color: #cbe7e3; background: #e7f6f3; color: #087e77; }
+.overview-person-title strong, .overview-task-list strong, .overview-summary-strip strong { color: #17344b; }
+.overview-person-title span, .overview-current-task, .overview-task-list small,
+.overview-empty-copy, .overview-summary-strip { color: #63717e; }
+.overview-no-current, .overview-person-counts span { color: #7b8992; }
+.overview-person-counts strong { color: #17344b; }
+.overview-review-count, .overview-panel-link, .overview-summary-strip .text-button { color: #07867d; }
+.overview-progress-track { background: #e5eeef; }
+.overview-progress-track span { background: #18b7a5; }
+.overview-panel-count { border-color: #cce8e4; background: #e8f6f4; color: #087e77; }
+.overview-task-marker { background: #e8f6f4; color: #087e77; }
+.review-marker { background: #e9f1fb; color: #2b6fb2; }
+.overdue-marker { background: #fdebe9; color: #a43e37; }
