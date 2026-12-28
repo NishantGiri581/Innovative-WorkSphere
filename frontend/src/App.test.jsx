@@ -496,7 +496,7 @@ describe('WorkSphere web app', () => {
     await user.type(screen.getByLabelText('Password'), 'Secret-passphrase-22!')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
-    expect(await screen.findByRole('heading', { name: /employee work tracking/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Employee work' })).toBeInTheDocument()
     expect(await screen.findByText('Sam Rivera')).toBeInTheDocument()
     expect(await screen.findByText('Prepare launch review')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /assign work/i })).toBeInTheDocument()

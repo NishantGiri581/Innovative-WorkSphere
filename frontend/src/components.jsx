@@ -344,6 +344,10 @@ export function AutomationView({ rules, executions, teams, role, onCreate, onTog
 export function DashboardHome({ organization, role, employees, tasks, onNavigate }) {
   if (role === 'EMPLOYEE') return <EmployeeDashboard tasks={tasks} onNavigate={onNavigate} />
 
+  return <ManagerDashboard organization={organization} employees={employees} tasks={tasks} onNavigate={onNavigate} />
+}
+
+function ManagerDashboard({ organization, employees, tasks, onNavigate }) {
   const open = tasks.filter(task => !['APPROVED', 'CANCELLED'].includes(task.status)).length
   const inProgress = tasks.filter(task => ['ACCEPTED', 'IN_PROGRESS', 'REJECTED'].includes(task.status)).length
   const needsReview = tasks.filter(task => task.status === 'SUBMITTED_FOR_REVIEW').length
@@ -351,34 +355,73 @@ export function DashboardHome({ organization, role, employees, tasks, onNavigate
   const activePeople = employees.filter(employee => employee.status === 'ACTIVE').length
   const workloads = employees.filter(employee => employee.status === 'ACTIVE').map(employee => ({
     employee,
-    tasks: tasks.filter(task => task.assigned_to_id === employee.id),
+    tasks: tasks.filter(task => task.assigned_to_id === employee.id)
+      .sort((left, right) => new Date(right.updated_at || right.created_at || 0) - new Date(left.updated_at || left.created_at || 0)),
   })).sort((left, right) => right.tasks.length - left.tasks.length)
+  const reviewTasks = tasks.filter(task => task.status === 'SUBMITTED_FOR_REVIEW')
+    .sort((left, right) => new Date(right.updated_at || 0) - new Date(left.updated_at || 0))
+    .slice(0, 4)
+  const currentTime = Date.now()
+  const dueSoonTasks = tasks.filter(task => {
+    if (!task.deadline || ['APPROVED', 'CANCELLED'].includes(task.status)) return false
+    const dueTime = new Date(task.deadline).getTime()
+    return Number.isFinite(dueTime) && dueTime <= currentTime + 7 * 24 * 60 * 60 * 1000
+  }).sort((left, right) => new Date(left.deadline) - new Date(right.deadline)).slice(0, 4)
+  const employeeName = employee => [employee.first_name, employee.last_name].filter(Boolean).join(' ')
+    || employee.email
+    || employee.employee_code
+  const employeeForTask = task => employees.find(employee => employee.id === task.assigned_to_id)
+  const formatDueDate = value => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(value))
+  const taskProgressLabel = task => taskStatuses[task.status] || task.status
+
   return <>
-    <header className="page-heading"><div><p className="eyebrow">MANAGER WORKSPACE</p><h1>Team work tracking</h1><p className="muted">Assign work and follow each employee's progress at {organization.name}.</p></div><span className="date-chip">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).format(new Date())}</span></header>
-    <section className="metric-grid" aria-label="Workspace summary">
-      <MetricCard label="Active employees" value={activePeople} detail="In your managed scope" />
-      <MetricCard label="Open tasks" value={open} detail="Not yet approved or closed" />
-      <MetricCard label="In progress" value={inProgress} detail="Accepted or being worked on" />
-      <MetricCard label="Awaiting review" value={needsReview} detail="Submitted by employees" />
-      <MetricCard label="Completed" value={completed} detail="Approved work" />
+    <header className="page-heading manager-overview-heading"><div><p className="eyebrow">TEAM OVERVIEW</p><h1>Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}.</h1><p className="muted">Here’s the work picture at {organization.name}.</p></div><button className="button button-primary" onClick={() => onNavigate('tasks')}><span aria-hidden="true">＋</span> Assign work</button></header>
+    <section className="metric-grid overview-metrics" aria-label="Workspace summary">
+      <MetricCard label="Active people" value={activePeople} detail="In your team scope" />
+      <MetricCard label="Open tasks" value={open} detail="Not yet completed" />
+      <MetricCard label="In progress" value={inProgress} detail="Being worked on" />
+      <MetricCard label="Needs review" value={needsReview} detail="Submitted by employees" />
     </section>
-    <section className="content-section">
-      <div className="section-heading"><div><p className="eyebrow">EMPLOYEE WORKLOAD</p><h2>Employee work tracking</h2><p className="muted">See assignments and current task states for each employee.</p></div><button className="button button-primary" onClick={() => onNavigate('tasks')}>Assign work</button></div>
-      {workloads.length ? <div className="workload-list">{workloads.map(({ employee, tasks: employeeTasks }) => {
-        const name = employeeTasks.find(task => task.assigned_to_name)?.assigned_to_name
-          || [employee.first_name, employee.last_name].filter(Boolean).join(' ')
-          || employee.email
-          || employee.employee_code
+    <div className="overview-grid">
+      <section className="overview-panel overview-people-panel" aria-labelledby="overview-people-title">
+        <div className="overview-panel-heading"><div><p className="eyebrow">TEAM WORKLOAD</p><h2 id="overview-people-title">Employee work</h2><p className="muted">Progress and current assignments by person.</p></div><button className="text-button" onClick={() => onNavigate('people')}>View people <span aria-hidden="true">→</span></button></div>
+        {workloads.length ? <div className="overview-employee-list">{workloads.map(({ employee, tasks: employeeTasks }) => {
+        const name = employeeTasks.find(task => task.assigned_to_name)?.assigned_to_name || employeeName(employee)
         const activeTasks = employeeTasks.filter(task => !['APPROVED', 'CANCELLED'].includes(task.status))
         const reviewCount = employeeTasks.filter(task => task.status === 'SUBMITTED_FOR_REVIEW').length
-        const current = [...activeTasks].slice(0, 3)
-        return <article className="workload-card" key={employee.id}>
-          <div className="workload-heading"><div><h3>{name}</h3><p className="muted">{employee.designation || employee.employee_code}</p></div><span className="count-chip">{activeTasks.length} open</span></div>
-          <div className="workload-stats"><span>{employeeTasks.filter(task => task.status === 'ASSIGNED').length} assigned</span><span>{employeeTasks.filter(task => ['ACCEPTED', 'IN_PROGRESS', 'REJECTED'].includes(task.status)).length} in progress</span><span>{reviewCount} for review</span><span>{employeeTasks.filter(task => task.status === 'APPROVED').length} complete</span></div>
-          {current.length ? <ul className="workload-tasks">{current.map(task => <li key={task.id}><span>{task.title}{task.deadline && <small>Due {new Date(task.deadline).toLocaleDateString()}</small>}</span><span className={`status-pill status-${task.status.toLowerCase()}`}>{taskStatuses[task.status] || task.status}</span></li>)}</ul> : <p className="empty-workload">No work is currently assigned.</p>}
+        const completedTasks = employeeTasks.filter(task => task.status === 'APPROVED').length
+        const progress = employeeTasks.length ? Math.round(completedTasks / employeeTasks.length * 100) : 0
+        const current = activeTasks[0]
+        const initials = name.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+        return <article className="overview-employee-row" key={employee.id}>
+          <span className="overview-person-avatar" aria-hidden="true">{initials || '?'}</span>
+          <div className="overview-person-main"><div className="overview-person-title"><strong>{name}</strong><span>{employee.designation || employee.employee_code}</span></div>
+            {current ? <><p className="overview-current-task" title={current.title}>{current.title}</p><div className="overview-progress-track" role="progressbar" aria-label={`${name} approved task progress`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div></> : <p className="overview-current-task overview-no-current">No open work assigned</p>}
+          </div>
+          <div className="overview-person-counts"><strong>{activeTasks.length}</strong><span>open</span></div>
+          <span className="overview-review-count">{reviewCount ? `${reviewCount} to review` : `${completedTasks} done`}</span>
         </article>
       })}</div> : <EmptyState title="No employees in scope" detail="Employees in your managed teams will appear here." />}
-    </section>
+      </section>
+
+      <aside className="overview-side-column" aria-label="Task follow-up">
+        <section className="overview-panel overview-review-panel" aria-labelledby="overview-review-title">
+          <div className="overview-panel-heading"><div><p className="eyebrow">NEXT ACTION</p><h2 id="overview-review-title">Needs review</h2></div><span className="overview-panel-count">{needsReview}</span></div>
+          {reviewTasks.length ? <ul className="overview-task-list">{reviewTasks.map(task => <li key={task.id}><span className="overview-task-marker review-marker" aria-hidden="true">↗</span><div><strong>{task.title}</strong><small>{task.assigned_to_name || (employeeForTask(task) ? employeeName(employeeForTask(task)) : 'Employee')} · Submitted for review</small></div></li>)}</ul> : <p className="overview-empty-copy">Nothing is waiting for review.</p>}
+          <button className="overview-panel-link" onClick={() => onNavigate('approvals')}>Open approvals <span aria-hidden="true">→</span></button>
+        </section>
+        <section className="overview-panel overview-due-panel" aria-labelledby="overview-due-title">
+          <div className="overview-panel-heading"><div><p className="eyebrow">UP NEXT</p><h2 id="overview-due-title">Deadlines</h2></div><span className="overview-panel-count">{dueSoonTasks.length}</span></div>
+          {dueSoonTasks.length ? <ul className="overview-task-list">{dueSoonTasks.map(task => {
+            const overdue = new Date(task.deadline).getTime() < currentTime
+            const assignee = task.assigned_to_name || (employeeForTask(task) ? employeeName(employeeForTask(task)) : 'Employee')
+            return <li key={task.id}><span className={`overview-task-marker ${overdue ? 'overdue-marker' : ''}`} aria-hidden="true">{overdue ? '!' : '⌁'}</span><div><strong>{task.title}</strong><small>{assignee} · {overdue ? 'Overdue' : `Due ${formatDueDate(task.deadline)}`}</small></div><span className="status-pill">{taskProgressLabel(task)}</span></li>
+          })}</ul> : <p className="overview-empty-copy">No upcoming or overdue deadlines.</p>}
+          <button className="overview-panel-link" onClick={() => onNavigate('tasks')}>View all tasks <span aria-hidden="true">→</span></button>
+        </section>
+      </aside>
+      <section className="overview-summary-strip" aria-label="Task completion summary"><span><strong>{completed}</strong> approved tasks</span><span><strong>{tasks.length}</strong> total tasks in this view</span><button className="text-button" onClick={() => onNavigate('reports')}>View work report <span aria-hidden="true">→</span></button></section>
+    </div>
   </>
 }
 
