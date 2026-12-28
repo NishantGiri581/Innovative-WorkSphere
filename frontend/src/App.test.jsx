@@ -297,23 +297,24 @@ describe('WorkSphere web app', () => {
     expect(await screen.findByRole('heading', { name: 'Invitation accepted' })).toBeInTheDocument()
   })
 
-  it('explains each active module and changes the guidance when navigation changes', async () => {
+  it('shows concise module guidance and updates it when navigation changes', async () => {
     const user = userEvent.setup()
     render(<App />)
     await user.type(screen.getByLabelText(/email address/i), 'manager@example.com')
     await user.type(screen.getByLabelText('Password'), 'Secret-passphrase-22!')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
-    expect(await screen.findByRole('heading', { name: 'How Overview works' })).toBeInTheDocument()
-    expect(screen.getByText(/track employee workload/i)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'What you can do' })).toBeInTheDocument()
+    expect(screen.getByText('OVERVIEW')).toBeInTheDocument()
+    expect(screen.getByText(/see team workload, active work, and tasks waiting for review/i)).toBeInTheDocument()
 
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
-    expect(await screen.findByRole('heading', { name: 'How Employee works' })).toBeInTheDocument()
-    expect(screen.getByText(/unique employee ID/i)).toBeInTheDocument()
+    expect(await screen.findByText('PEOPLE')).toBeInTheDocument()
+    expect(screen.getByText(/add verified employees and manage their team profiles/i)).toBeInTheDocument()
 
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Tasks' }))
-    expect(await screen.findByRole('heading', { name: 'How Tasks works' })).toBeInTheDocument()
-    expect(screen.getByText(/assign work to an employee/i)).toBeInTheDocument()
+    expect(await screen.findByText('TASKS')).toBeInTheDocument()
+    expect(screen.getByText(/assign work, set a due date, and track progress/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /open approvals/i })).toBeInTheDocument()
   })
 
@@ -502,6 +503,7 @@ describe('WorkSphere web app', () => {
   })
 
   it('lets a manager assign work with an employee, priority, and due date', async () => {
+    api.createTask.mockResolvedValue({ ...task, id: 'task-2', title: 'Prepare deployment checklist' })
     api.loadWorkspace.mockResolvedValue({
       employees: [employee], tasks: [task], memberships: [], teams: [],
       projects: [{ id: 'project-1', name: 'Employee onboarding', team_name: 'Delivery' }],
