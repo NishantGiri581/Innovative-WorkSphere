@@ -1034,7 +1034,7 @@ input, select, textarea, button, a { max-width: 100%; }
   color: #f0f2ef;
   background: #090b09;
   --ink: #f0f2ef;
-  --muted: #a3aaa3;
+  --muted: #e0e3df;
   --line: #303530;
   --paper: #141714;
   --forest: #c6ee81;
@@ -1046,12 +1046,12 @@ input, select, textarea, button, a { max-width: 100%; }
 body, .app-frame, .main-content, .setup-shell, .loading-shell { background: #090b09; color: var(--ink); }
 .sidebar { background: #101310; color: var(--ink); scrollbar-color: #424a42 #101310; }
 .brand { color: var(--ink); }
-.workspace-label, .user-meta small, .signout { color: #a5ada5; }
+.workspace-label, .user-meta small, .signout { color: #e0e3df; }
 .workspace-chip { border-color: #303630; background: #191d19; }
 .workspace-avatar, .person-avatar { background: #252c25; color: #d5e7bd; }
 .user-avatar { background: #29322a; color: #d5e7bd; }
 .user-card { border-color: #303630; }
-.nav-item { color: #c1c7c0; }
+.nav-item { color: #f0f2ef; }
 .nav-item:hover, .sidebar.is-open .mobile-menu-toggle { background: #202620; color: #fff; }
 .nav-item.is-active { background: #c6ee81; color: #11160e; }
 .mobile-menu-toggle { border-color: #414a41; background: #1c211c; color: #f0f2ef; }
@@ -1059,12 +1059,12 @@ body, .app-frame, .main-content, .setup-shell, .loading-shell { background: #090
 .module-guide { background: #111411; color: var(--ink); border-bottom: 1px solid #242924; }
 .module-guide .eyebrow { color: #c6ee81; }
 .module-guide h2 { color: #f0f2ef; }
-.module-guide-copy > p:last-child { color: #b1b8b0; }
+.module-guide-copy > p:last-child { color: #e0e3df; }
 .page-content { color: var(--ink); }
-.eyebrow { color: #aab6a6; }
+.eyebrow { color: #e7eae6; }
 .button-primary { background: #c6ee81; color: #10150d; }
 .button-primary:hover:not(:disabled) { background: #d2f39a; }
-.button-secondary { border-color: #3a423a; background: #1a1e1a; color: #e5e9e3; }
+.button-secondary { border-color: #3a423a; background: #1a1e1a; color: #fff; }
 .button-secondary:hover:not(:disabled) { border-color: #596359; background: #252a25; }
 .button-danger { border-color: #563530; background: #261815; color: #f09a8f; }
 .button-danger:hover:not(:disabled) { background: #35201c; }
@@ -1075,7 +1075,7 @@ input, select, textarea,
 .invitation-share-actions input {
   border-color: #394039; background: #0d100d; color: var(--ink);
 }
-input::placeholder, textarea::placeholder { color: #858e85; }
+input::placeholder, textarea::placeholder { color: #d0d4cf; opacity: 1; }
 input:focus, select:focus, textarea:focus { border-color: #91b95a; }
 .login-shell {
   background-color: #090b09;
@@ -1087,16 +1087,19 @@ input:focus, select:focus, textarea:focus { border-color: #91b95a; }
   color: var(--ink);
   box-shadow: 0 24px 70px rgba(0, 0, 0, .4);
 }
-.login-card label, .setup-card label, .create-form label, .evidence-form label, .review-form label { color: #c0c7bf; }
+.login-card label, .setup-card label, .create-form label, .evidence-form label, .review-form label { color: #fff; }
 .login-card input { border-color: #394039; background: #0c0f0c; }
 .login-card input:focus { border-color: #91b95a; background: #101410; box-shadow: 0 0 0 3px rgba(198, 238, 129, .13); }
 .login-password-toggle { color: #c6ee81; }
 .login-password-toggle:hover { background: #202720; }
-.login-footnote { color: #aeb6ad; }
+.login-footnote { color: #e0e3df; }
 .login-footnote span { color: #c6ee81; }
 .setup-shell { background: #090b09; }
-.login-side-note { background: #111411; color: #d4dbd1; }
+.login-side-note { background: #111411; color: #fff; }
 .login-brand { color: #f0f2ef; }
+.brand-logo { display: block; width: 10rem; height: 3rem; flex: 0 0 auto; object-fit: cover; object-position: center 70%; }
+.brand-logo-login { width: 10rem; height: 3rem; }
+.brand-logo-setup { width: 10rem; height: 3rem; margin-bottom: 1.2rem; }
 .metric-card, .compact-list, .workload-card, .attendance-clock-card,
 .attendance-history, .attendance-summary-grid article, .create-panel,
 .task-card, .task-filter-panel, .employee-filter-panel, .task-filter-empty,
@@ -1107,7 +1110,7 @@ input:focus, select:focus, textarea:focus { border-color: #91b95a; }
   background: #141714;
   color: var(--ink);
 }
-.date-chip, .count-chip { border-color: #394039; background: #1a1e1a; color: #b6beb5; }
+.date-chip, .count-chip { border-color: #394039; background: #1a1e1a; color: #fff; }
 .invitation-share-card { background: #171d17; }
 .employee-id-card { background: #141714; }
 .metric-card strong, .task-project-label strong, .task-progress li.is-current,
@@ -1116,20 +1119,20 @@ input:focus, select:focus, textarea:focus { border-color: #91b95a; }
 .task-check { border-color: #414941; background: #1a201a; color: #c6ee81; }
 .task-blocked-note { background: #251e13; color: #e9bd72; }
 .review-evidence, .ticket-sla { background: #1a201a; }
-.status-pill { background: #252a25; color: #c0c7c0; }
+.status-pill { background: #252a25; color: #fff; }
 .status-assigned { background: #202720; color: #becbb9; }
 .status-submitted_for_review { background: #2a2418; color: #e9bd72; }
 .status-approved, .status-active { background: #1d291b; color: #c6ee81; }
 .status-rejected { background: #2c1b19; color: #ee9187; }
 .task-filter-panel label, .employee-filter-panel label, .task-meta strong,
 .task-dependency-list li, .task-checklist > ul > li, .ticket-messages p,
-.performance-list .priority-label, .project-dates strong, .project-card-top .muted { color: #aeb6ad; }
+.performance-list .priority-label, .project-dates strong, .project-card-top .muted { color: #e0e3df; }
 .milestone-heading > span { background: #222722; color: var(--muted); }
-.task-progress-marker { border-color: #424a42; background: #1b1f1b; color: #aab3a9; }
+.task-progress-marker { border-color: #424a42; background: #1b1f1b; color: #fff; }
 .table-wrap { background: #121512; }
-th { background: #191d19; color: #c2c9c1; }
-td, .attendance-history > ul > li { border-color: #292f29; color: #b9c0b8; }
-.table-person small { color: #a3aaa3; }
+th { background: #191d19; color: #fff; }
+td, .attendance-history > ul > li { border-color: #292f29; color: #fff; }
+.table-person small { color: #e0e3df; }
 tbody tr:hover { background: #1a1e1a; }
 .form-error, .inline-error { color: #ee9187; }
 .inline-success { color: #c6ee81; }
