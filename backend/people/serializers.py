@@ -282,7 +282,7 @@ class ManagerEmployeeCreateSerializer(serializers.Serializer):
             if OrganizationMembership.objects.filter(user=user, is_active=True).exclude(organization=organization).exists():
                 raise serializers.ValidationError({"email": "This account belongs to another organization."})
             membership = OrganizationMembership.objects.filter(organization=organization, user=user).first()
-            if role == OrganizationMembership.Role.MANAGER or not membership or not membership.is_active or membership.role != OrganizationMembership.Role.EMPLOYEE:
+            if role == OrganizationMembership.Role.MANAGER or (membership and (not membership.is_active or membership.role != OrganizationMembership.Role.EMPLOYEE)):
                 raise serializers.ValidationError({"email": "Use a new email address for this account role."})
 
         team_id = attrs.get("team_id")

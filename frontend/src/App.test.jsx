@@ -205,7 +205,7 @@ describe('WorkSphere web app', () => {
     await screen.findByText('Northstar Studio')
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
     await user.type(screen.getByLabelText('Employee email / login ID'), 'new@example.test')
-    await user.type(screen.getByLabelText('Initial password'), 'Strong-employee-passphrase-2026!')
+    await user.type(screen.getByLabelText(/Initial password/), 'Strong-employee-passphrase-2026!')
     await user.type(screen.getByLabelText('Designation'), 'Analyst')
     await user.click(screen.getByRole('button', { name: 'Create employee account' }))
 
@@ -229,7 +229,7 @@ describe('WorkSphere web app', () => {
     await user.type(screen.getByLabelText('Employee email / login ID'), 'manager.new@example.test')
     await user.type(screen.getByLabelText('First name'), 'Abhishek')
     await user.type(screen.getByLabelText('Last name'), 'Roy')
-    await user.type(screen.getByLabelText('Initial password'), 'Strong-manager-passphrase-2026!')
+    await user.type(screen.getByLabelText(/Initial password/), 'Strong-manager-passphrase-2026!')
     await user.click(screen.getByRole('button', { name: 'Create manager account' }))
     await waitFor(() => expect(api.createEmployee).toHaveBeenCalledWith('access-token', 'org-1', {
       email: 'manager.new@example.test', password: 'Strong-manager-passphrase-2026!', role: 'MANAGER', first_name: 'Abhishek', last_name: 'Roy', designation: '', team_id: 'team-1',
@@ -287,15 +287,11 @@ describe('WorkSphere web app', () => {
     expect(await screen.findByRole('heading', { name: 'Invitation accepted' })).toBeInTheDocument()
   })
 
-  it('opens the invitation acceptance screen from the emailed single-use link', async () => {
+  it('shows sign in instead of the removed invitation acceptance flow', async () => {
     window.history.replaceState({}, '', '/accept-invitation#token=single-use-token')
-    const user = userEvent.setup()
     render(<App />)
-    await user.type(screen.getByLabelText(/create password/i), 'Invitee-passphrase-84!')
-    await user.click(screen.getByRole('button', { name: 'Accept invitation' }))
-
-    await waitFor(() => expect(api.acceptInvitation).toHaveBeenCalledWith('single-use-token', 'Invitee-passphrase-84!'))
-    expect(await screen.findByRole('heading', { name: 'Invitation accepted' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/create password/i)).not.toBeInTheDocument()
   })
 
   it('shows concise module guidance and updates it when navigation changes', async () => {
@@ -817,7 +813,6 @@ describe('WorkSphere web app', () => {
     await screen.findByText('Northstar Studio')
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
     expect(await screen.findByRole('heading', { name: 'Employees' })).toBeInTheDocument()
-    await user.click(screen.getByText('Create employee account', { selector: 'strong' }))
     await user.type(screen.getByLabelText('Employee email / login ID'), 'new.employee@example.com')
     await user.type(screen.getByLabelText('First name'), 'New')
     await user.type(screen.getByLabelText('Last name'), 'Employee')
@@ -826,7 +821,7 @@ describe('WorkSphere web app', () => {
     await user.click(screen.getByRole('button', { name: 'Create employee account' }))
 
     await waitFor(() => expect(api.createEmployee).toHaveBeenCalledWith('access-token', 'org-1', {
-      email: 'new.employee@example.com', password: 'Secure-Employee-983!', first_name: 'New', last_name: 'Employee', designation: 'Analyst', team_id: 'team-1',
+      email: 'new.employee@example.com', password: 'Secure-Employee-983!', role: 'EMPLOYEE', first_name: 'New', last_name: 'Employee', designation: 'Analyst', team_id: 'team-1',
     }))
     expect(await screen.findByText('EMP-0001')).toBeInTheDocument()
     expect(screen.queryByLabelText('Employee code')).not.toBeInTheDocument()
@@ -871,7 +866,6 @@ describe('WorkSphere web app', () => {
     await user.click(screen.getByRole('button', { name: /sign in/i }))
     await screen.findByText('Northstar Studio')
     await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Employee' }))
-    await user.click(screen.getByText('Create employee account', { selector: 'strong' }))
     await user.type(screen.getByLabelText('Employee email / login ID'), 'new@example.test')
     await user.type(screen.getByLabelText(/Initial password/), 'Secure-Employee-983!')
     expect(screen.getByRole('button', { name: 'Create employee account' })).toBeDisabled()
@@ -879,7 +873,7 @@ describe('WorkSphere web app', () => {
     await user.click(screen.getByRole('button', { name: 'Create employee account' }))
 
     await waitFor(() => expect(api.createEmployee).toHaveBeenCalledWith('access-token', 'org-1', {
-      email: 'new@example.test', password: 'Secure-Employee-983!', first_name: '', last_name: '', designation: '', team_id: 'team-2',
+      email: 'new@example.test', password: 'Secure-Employee-983!', role: 'EMPLOYEE', first_name: '', last_name: '', designation: '', team_id: 'team-2',
     }))
   })
 
