@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { acceptInvitation, addTaskDependency, analyticsReportExportUrl, cancelInvitation, clearSession, clockIn, clockOut, createAnnouncement, createAsset, createInvitation, deleteEmployeeDocument, downloadEmployeeDocument, listDepartments, listEmployeeDocuments, uploadEmployeeDocument, createHelpdeskTicket, createHelpdeskTicketMessage, getHelpdeskSlaPolicy, updateHelpdeskSlaPolicy, createMembership, createProject, createProjectMilestone, createTaskChecklistItem, createTaskTemplate, createCalendarEvent, getAnalyticsSummary, getSession, listAnnouncements, listAssets, listAttendance, listCalendarEvents, listHelpdeskTickets, listInvitations, listNotifications, listProjects, listTaskTemplates, markNotificationRead, openNotificationSocket, listOrganizations, listTasks, listTimesheets, createTimesheet, updateTimesheet, transitionTimesheet, timesheetExportUrl, listAttendanceMonthlySummary, listAttendanceCorrections, listShiftPatterns, listShiftAssignments, createShiftPattern, createShiftAssignment, createAttendanceCorrection, transitionAttendanceCorrection, listLeaveTypes, listLeaveRequests, listLeaveBalances, createLeaveType, updateLeaveType, createLeaveRequest, transitionLeaveRequest, login, logout, performTaskAction, removeTaskDependency, removeTaskChecklistItem, removeTaskTemplate, resendInvitation, restoreSession, saveSession, updateHelpdeskTicket, updateProjectMilestone, updateTaskChecklistItem, updateTaskTemplate } from './api.js'
+import { acceptInvitation, addTaskDependency, analyticsReportExportUrl, cancelInvitation, clearSession, clockIn, clockOut, createAnnouncement, createAsset, createEmployee, createInvitation, deleteEmployeeDocument, downloadEmployeeDocument, listDepartments, listEmployeeDocuments, uploadEmployeeDocument, createHelpdeskTicket, createHelpdeskTicketMessage, getHelpdeskSlaPolicy, updateHelpdeskSlaPolicy, createMembership, createProject, createProjectMilestone, createTaskChecklistItem, createTaskTemplate, createCalendarEvent, getAnalyticsSummary, getSession, listAnnouncements, listAssets, listAttendance, listCalendarEvents, listHelpdeskTickets, listInvitations, listNotifications, listProjects, listTaskTemplates, markNotificationRead, openNotificationSocket, listOrganizations, listTasks, listTimesheets, createTimesheet, updateTimesheet, transitionTimesheet, timesheetExportUrl, listAttendanceMonthlySummary, listAttendanceCorrections, listShiftPatterns, listShiftAssignments, createShiftPattern, createShiftAssignment, createAttendanceCorrection, transitionAttendanceCorrection, listLeaveTypes, listLeaveRequests, listLeaveBalances, createLeaveType, updateLeaveType, createLeaveRequest, transitionLeaveRequest, login, logout, performTaskAction, removeTaskDependency, removeTaskChecklistItem, removeTaskTemplate, resendInvitation, restoreSession, saveSession, updateHelpdeskTicket, updateProjectMilestone, updateTaskChecklistItem, updateTaskTemplate } from './api.js'
 
 const jsonResponse = (data, status = 200) => ({
   ok: status >= 200 && status < 300,
@@ -16,6 +16,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('WorkSphere API client', () => {
+  it('ends a stalled employee account request with a clear timeout error', async () => {
+    vi.useFakeTimers()
+    fetch.mockResolvedValueOnce(jsonResponse({ csrfToken: 'csrf-create' })).mockImplementationOnce((url, options) => new Promise((resolve, reject) => {
+      options.signal.addEventListener('abort', () => reject(new Error('request aborted')), { once: true })
+    }))
+    const pending = createEmployee('cookie-session', 'org-1', { email: 'new@example.com' }).catch(error => error)
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(30000)
+      await expect(pending).resolves.toMatchObject({ message: expect.stringContaining('server took too long') })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('lists organization shift patterns and assignments and applies configured schedule data', async () => {
     fetch.mockResolvedValueOnce(jsonResponse({ count: 1, results: [{ id: 'shift-1', name: 'Early shift' }] }))
     await expect(listShiftPatterns('cookie-session', 'org-1')).resolves.toMatchObject([{ name: 'Early shift' }])

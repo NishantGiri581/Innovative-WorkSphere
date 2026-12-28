@@ -1205,7 +1205,7 @@ export function PeopleView({ employees, memberships = [], invitations = [], team
       <label>Designation<input value={designation} onChange={event => setDesignation(event.target.value)} /></label>
       {!teams.length && <p className="muted">No teams exist yet. The first employee will be added to a new General team.</p>}
       {teams.length > 1 && <label>Team<select aria-label="Employee managed team" value={employeeTeam} onChange={event => setEmployeeTeam(event.target.value)} required><option value="">Choose a team</option>{teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
-      <button className="button button-primary" disabled={busy || (teams.length > 1 && !employeeTeam) || employeePassword.length < 12}>Create employee account</button>
+      <button className="button button-primary" disabled={busy || (teams.length > 1 && !employeeTeam) || employeePassword.length < 12}>{busy ? 'Creating employee account…' : 'Create employee account'}</button>
     </form></details>}
     <details className="create-panel invitation-panel"><summary><span className="create-plus">+</span><span><strong>Create role access</strong><small>Invite a person to this organization with access that matches their role.</small></span></summary>
       <form className="create-form" onSubmit={async event => {

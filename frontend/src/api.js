@@ -1,8 +1,24 @@
 const API_ROOT = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 const SESSION_KEY = 'worksphere.session'
 const COOKIE_SESSION = 'cookie-session'
+const REQUEST_TIMEOUT_MS = 30000
 let sessionMemory = null
 let csrfToken = null
+
+async function fetchWithTimeout(url, options = {}) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    return await fetch(url, { ...options, signal: controller.signal })
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error('The server took too long to respond. Please try again; if this keeps happening, contact your workspace admin.')
+    }
+    throw error
+  } finally {
+    clearTimeout(timeout)
+  }
+}
 
 try {
   sessionStorage.removeItem(SESSION_KEY)
@@ -30,7 +46,7 @@ export function clearSession() {
 
 async function ensureCsrfToken() {
   if (csrfToken) return csrfToken
-  const response = await fetch(`${API_ROOT}/auth/csrf/`, {
+  const response = await fetchWithTimeout(`${API_ROOT}/auth/csrf/`, {
     headers: { Accept: 'application/json' },
     credentials: 'include',
   })
@@ -80,18 +96,19 @@ async function request(path, { token, method = 'GET', body, retry = true } = {})
   if (needsCsrf && csrfToken) headers['X-CSRFToken'] = csrfToken
   let response
   try {
-    response = await fetch(path.startsWith('http') ? path : `${API_ROOT}${path}`, {
+    response = await fetchWithTimeout(path.startsWith('http') ? path : `${API_ROOT}${path}`, {
       method,
       headers,
       credentials: 'include',
       ...(body === undefined ? {} : { body: isFormData ? body : JSON.stringify(body) }),
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('The server took too long')) throw error
     throw new Error('Could not reach WorkSphere. Check that the API is running and try again.')
   }
   if (response.status === 401 && token === COOKIE_SESSION && retry) {
     try {
-      const refreshed = await fetch(`${API_ROOT}/auth/token/refresh/`, {
+      const refreshed = await fetchWithTimeout(`${API_ROOT}/auth/token/refresh/`, {
         method: 'POST',
         headers: { Accept: 'application/json', 'X-CSRFToken': csrfToken },
         credentials: 'include',
