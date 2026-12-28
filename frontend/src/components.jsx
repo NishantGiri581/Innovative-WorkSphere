@@ -17,7 +17,7 @@ export function LoginScreen({ onSubmit, error, busy }) {
   const [showPassword, setShowPassword] = useState(false)
   return <main className="login-shell">
     <section className="login-card" aria-labelledby="login-title">
-      <div className="login-card-brand"><img className="brand-logo brand-logo-login" src="/innovative-ai-logo.jpeg" alt="Innovative AI Solution" /></div>
+      <div className="login-card-brand"><img className="brand-logo brand-logo-login" src="/innovative-ai-logo.png" alt="Innovate AI" /></div>
       <p className="eyebrow">YOUR TEAM, IN FOCUS</p>
       <h1 id="login-title">Welcome back.</h1>
       <p className="muted login-copy">Sign in to pick up where your team left off.</p>
@@ -55,7 +55,7 @@ export function InvitationAcceptView({ token, onAccept }) {
       setBusy(false)
     }
   }
-  return <main className="login-shell"><div className="login-brand"><img className="brand-logo brand-logo-login" src="/innovative-ai-logo.jpeg" alt="Innovative AI Solution" /></div>
+  return <main className="login-shell"><div className="login-brand"><img className="brand-logo brand-logo-login" src="/innovative-ai-logo.png" alt="Innovate AI" /></div>
     <section className="login-panel"><p className="eyebrow">EMPLOYEE ONBOARDING</p>
       {accepted ? <><h1>Invitation accepted</h1><p className="muted">Your organization account is ready. Sign in to continue.</p><a className="button button-primary login-submit" href="/">Go to sign in</a></>
         : <><h1>Join your organization</h1><p className="muted">Accept the invitation sent to your email. Existing WorkSphere users can leave the password blank.</p>
@@ -74,7 +74,7 @@ export function OrganizationSetup({ onCreate, error, busy }) {
   const [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
   return <main className="setup-shell">
     <div className="setup-card">
-      <img className="brand-logo brand-logo-setup" src="/innovative-ai-logo.jpeg" alt="Innovative AI Solution" /><p className="eyebrow">YOUR WORKSPACE</p>
+      <img className="brand-logo brand-logo-setup" src="/innovative-ai-logo.png" alt="Innovate AI" /><p className="eyebrow">YOUR WORKSPACE</p>
       <h1>Create your organization</h1>
       <p className="muted">Start with the organization you'll manage in WorkSphere.</p>
       <form onSubmit={event => { event.preventDefault(); onCreate(name.trim(), timezone) }}>
@@ -130,7 +130,7 @@ export function AppFrame({ organization, role, view, setView, email, onLogout, u
     <aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
       <div className="sidebar-header">
         <a className="brand" href="#overview" onClick={event => { event.preventDefault(); setMenuOpen(false); setView('overview') }}>
-          <img className="brand-logo" src="/innovative-ai-logo.jpeg" alt="Innovative AI Solution" />
+          <img className="brand-logo" src="/innovative-ai-logo.png" alt="Innovate AI" />
         </a>
         <button
           className="mobile-menu-toggle"

@@ -1097,9 +1097,9 @@ input:focus, select:focus, textarea:focus { border-color: #91b95a; }
 .setup-shell { background: #090b09; }
 .login-side-note { background: #111411; color: #fff; }
 .login-brand { color: #f0f2ef; }
-.brand-logo { display: block; width: 10rem; height: 3rem; flex: 0 0 auto; object-fit: cover; object-position: center 70%; }
-.brand-logo-login { width: 10rem; height: 3rem; }
-.brand-logo-setup { width: 10rem; height: 3rem; margin-bottom: 1.2rem; }
+.brand-logo { display: block; width: 4.25rem; height: 4.25rem; flex: 0 0 auto; object-fit: contain; object-position: center; background: transparent; }
+.brand-logo-login { width: 4.5rem; height: 4.5rem; }
+.brand-logo-setup { width: 4.5rem; height: 4.5rem; margin-bottom: 1.2rem; }
 .metric-card, .compact-list, .workload-card, .attendance-clock-card,
 .attendance-history, .attendance-summary-grid article, .create-panel,
 .task-card, .task-filter-panel, .employee-filter-panel, .task-filter-empty,
@@ -1273,9 +1273,9 @@ input:focus, select:focus, textarea:focus { border-color: #18a99c; }
 .setup-shell { background: #f4f7f8; }
 .login-side-note { background: #e5f4f2; color: #173d54; }
 .login-brand { color: #173d54; }
-.brand-logo { display: block; width: 11rem; height: 4rem; flex: 0 0 auto; border-radius: .25rem; background: #fff; object-fit: contain; object-position: center; }
-.brand-logo-login { width: 10rem; height: 3.65rem; }
-.brand-logo-setup { width: 11rem; height: 4rem; margin-bottom: 1.2rem; }
+.brand-logo { display: block; width: 4.25rem; height: 4.25rem; flex: 0 0 auto; object-fit: contain; object-position: center; background: transparent; }
+.brand-logo-login { width: 4.5rem; height: 4.5rem; }
+.brand-logo-setup { width: 4.5rem; height: 4.5rem; margin-bottom: 1.2rem; }
 .metric-card, .compact-list, .workload-card, .attendance-clock-card, .attendance-history,
 .attendance-summary-grid article, .create-panel, .task-card, .task-filter-panel,
 .employee-filter-panel, .task-filter-empty, .project-card, .table-wrap, .timesheet-form,
